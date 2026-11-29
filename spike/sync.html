@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Our Cinema · sync test</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Familjen+Grotesk:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- Test bench for the room engine: two screens, one film, one shared state.
+       Not the final design (that comes through the design workflow). -->
+  <section id="theatre" aria-label="Theatre">
+    <video id="film" playsinline webkit-playsinline preload="auto"></video>
+    <div id="subs" aria-live="polite"></div>
+    <div class="topbar">
+      <span class="title" id="state">Our Cinema · sync test</span>
+      <span class="chip" id="conn"><i class="dot"></i><span>connecting…</span></span>
+    </div>
+    <div class="controls">
+      <button id="pauseBtn" type="button">Pause</button>
+      <button id="readyBtn" type="button" hidden>I'm ready</button>
+      <button id="whisper" type="button" class="whisper">Hold to whisper</button>
+    </div>
+  </section>
+
+  <main>
+    <header>
+      <h1>Sync test</h1>
+      <p>Open this page on two screens: your iPhone with <strong>your</strong> ticket, and another browser with <strong>her</strong> ticket. Start a film on one: both play together.</p>
+    </header>
+
+    <section class="card stack">
+      <label for="source">Film</label>
+      <select id="source"><option value="apple">Apple sample stream (HLS, subtitles)</option></select>
+      <label for="reason">Pause reason (optional)</label>
+      <input id="reason" maxlength="60" placeholder="snack break">
+      <button id="start" type="button">Start for both</button>
+    </section>
+
+    <section class="card">
+      <h2>Room</h2>
+      <output id="people"></output>
+      <output id="sync"></output>
+    </section>
+    <p><a href="/">Back to the iPhone spike</a> · <a href="/settings">Settings</a></p>
+  </main>
+  <script src="/sync.js"></script>
+</body>
+</html>

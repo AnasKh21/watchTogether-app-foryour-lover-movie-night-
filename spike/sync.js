@@ -1,0 +1,206 @@
+// Sync test client for the room engine (shared/protocol.ts). Plain JS.
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const film = $("film");
+const APPLE = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8";
+const sources = { apple: APPLE };
+
+let ws = null;
+let me = null;
+let offsetMs = 0; // serverTime ≈ Date.now() + offsetMs
+let room = null;
+let currentFilm = null;
+let playTimer = null;
+let lastSeekLatencyMs;
+let lastSnapshotLog = "";
+
+const serverNow = () => Date.now() + offsetMs;
+const send = (m) => ws && ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m));
+const log = (check, event, data) => send({ type: "log", check, event, data });
+
+// ---------- films: both screens build the same ids from the same list ----------
+fetch("/api/media").then((r) => r.json()).then((files) => {
+  files.forEach((f, i) => {
+    const id = `m${i}`;
+    sources[id] = "/media/" + f.split("/").map(encodeURIComponent).join("/");
+    const o = document.createElement("option");
+    o.value = id;
+    o.textContent = f;
+    $("source").append(o);
+  });
+}).catch(() => {});
+
+// ---------- socket ----------
+function connect() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onopen = () => {
+    setConn("on", "connected");
+    for (let i = 0; i < 5; i++) setTimeout(() => send({ type: "ping", clientSentAt: Date.now() }), i * 250);
+  };
+  ws.onclose = () => { setConn("off", "offline, retrying"); setTimeout(connect, 1500); };
+  ws.onmessage = (ev) => onMessage(JSON.parse(ev.data));
+}
+function setConn(cls, text) { $("conn").className = "chip " + cls; $("conn").lastElementChild.textContent = text; }
+
+let bestRtt = Infinity;
+function onMessage(msg) {
+  switch (msg.type) {
+    case "hello": me = msg.you; offsetMs = msg.serverTime - Date.now(); break;
+    case "pong": {
+      const rtt = Date.now() - msg.clientSentAt;
+      if (rtt < bestRtt) { bestRtt = rtt; offsetMs = msg.serverTime - (msg.clientSentAt + rtt / 2); }
+      break;
+    }
+    case "snapshot": onSnapshot(msg.room); break;
+    case "prepare": onPrepare(msg); break;
+    case "play": onPlay(msg); break;
+    case "seek": onSeek(msg.toPositionS); break;
+  }
+}
+
+// ---------- prepare → ack ----------
+function bufferedAhead() {
+  const t = film.currentTime;
+  for (let i = 0; i < film.buffered.length; i++) {
+    if (film.buffered.start(i) <= t + 0.25 && film.buffered.end(i) >= t) return film.buffered.end(i) - t;
+  }
+  return 0;
+}
+
+async function onPrepare({ prepareId, filmId, positionS }) {
+  clearTimeout(playTimer);
+  if (currentFilm !== filmId) {
+    currentFilm = filmId;
+    film.src = sources[filmId] || APPLE;
+    film.load();
+    await once(film, "loadedmetadata");
+  }
+  film.pause();
+  if (Math.abs(film.currentTime - positionS) > 0.05) {
+    film.currentTime = positionS;
+    await once(film, "seeked");
+  }
+  // iOS only buffers after a play attempt: nudge it muted, then stop.
+  const wasMuted = film.muted;
+  film.muted = true;
+  await film.play().catch(() => {});
+  film.pause();
+  film.currentTime = positionS;
+  film.muted = wasMuted;
+
+  const t0 = Date.now();
+  while (bufferedAhead() < 3 && Date.now() - t0 < 14000) await sleep(200);
+  send({ type: "ack", prepareId, bufferedAheadS: bufferedAhead() });
+}
+
+// ---------- scheduled play ----------
+function onPlay({ positionS, atServerTime }) {
+  clearTimeout(playTimer);
+  const wait = atServerTime - serverNow();
+  const go = () => {
+    const late = serverNow() - atServerTime;
+    if (late > 200) {
+      // Too late to start in sync: the room re-prepares both of us.
+      send({ type: "missed", prepareId: room && room.prepareId });
+      return;
+    }
+    film.currentTime = positionS + Math.max(0, late) / 1000;
+    film.play().catch((e) => log("sync", "play-error", { name: e.name }));
+  };
+  if (wait <= 0) go();
+  else playTimer = setTimeout(go, wait);
+}
+
+// ---------- drift correction from the server ----------
+async function onSeek(toPositionS) {
+  const t0 = performance.now();
+  film.currentTime = toPositionS;
+  await once(film, "seeked");
+  lastSeekLatencyMs = Math.round(performance.now() - t0);
+  log("sync", "seek", { toPositionS, latencyMs: lastSeekLatencyMs });
+}
+
+// ---------- room state ----------
+function onSnapshot(r) {
+  room = r;
+  const mePerson = r.people.find((p) => p.id === me);
+  const other = r.people.find((p) => p.id !== me);
+
+  if (r.state === "paused" || r.state === "hold" || r.state === "ended") {
+    clearTimeout(playTimer);
+    film.pause();
+    if (Math.abs(film.currentTime - r.anchor.positionS) > 0.3) film.currentTime = r.anchor.positionS;
+  }
+  film.muted = r.duck && !(mePerson && mePerson.mic === "whispering") ? true : false;
+
+  const label = {
+    idle: "Waiting to start",
+    preparing: "Getting ready…",
+    playing: "Playing together",
+    hold: r.hold && r.hold.reason === "buffer" ? `Waiting for a connection…` : "Waiting for the other screen…",
+    paused: r.pause && r.pause.reason === "away"
+      ? `${nameOf(r, r.pause.by)} stepped away`
+      : `Paused by ${nameOf(r, r.pause && r.pause.by)}${r.pause && r.pause.reason ? ` · "${r.pause.reason}"` : ""}`,
+    ended: "The night ended",
+  }[r.state];
+  $("state").textContent = label;
+  $("pauseBtn").hidden = r.state === "paused" || r.state === "ended" || r.state === "idle";
+  $("readyBtn").hidden = r.state !== "paused";
+  $("readyBtn").textContent = mePerson && mePerson.ready ? "Waiting for the other…" : "I'm ready";
+
+  $("people").textContent = r.people
+    .map((p) => `${p.id === me ? "You" : p.name}: ${p.connected ? (p.away ? "away" : "here") : "not connected"}, mic ${p.mic}${p.ready ? ", ready" : ""}`)
+    .join("\n");
+
+  const key = `${r.state}:${r.pause && r.pause.reason}:${other && other.away}`;
+  if (key !== lastSnapshotLog) { lastSnapshotLog = key; log("sync", "state", { state: r.state, pause: r.pause, hold: r.hold }); }
+}
+const nameOf = (r, id) => (id === me ? "you" : (r.people.find((p) => p.id === id) || {}).name || "someone");
+
+// ---------- reports + heartbeat ----------
+setInterval(() => send({ type: "beat" }), 2000);
+setInterval(() => {
+  if (!room || room.state !== "playing" || film.paused) return;
+  const msg = { type: "report", positionS: film.currentTime, bufferedAheadS: bufferedAhead() };
+  if (lastSeekLatencyMs !== undefined) msg.seekLatencyMs = lastSeekLatencyMs;
+  send(msg);
+  const expected = room.anchor.positionS + Math.max(0, serverNow() - room.anchor.atServerTime) / 1000;
+  $("sync").textContent = `Position ${film.currentTime.toFixed(2)} s · expected ${expected.toFixed(2)} s · drift ${Math.round((film.currentTime - expected) * 1000)} ms · buffer ${bufferedAhead().toFixed(1)} s · clock offset ${Math.round(offsetMs)} ms`;
+}, 5000);
+
+// When the page comes back, the socket reconnects and the snapshot restores state.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && ws && ws.readyState !== WebSocket.OPEN) { try { ws.close(); } catch {} }
+});
+
+// ---------- buttons ----------
+$("start").onclick = () => {
+  film.muted = false; // the tap unlocks sound on iOS
+  send({ type: "start", filmId: $("source").value, positionS: 0 });
+};
+$("pauseBtn").onclick = () => send({ type: "pause", reason: $("reason").value.trim() || undefined });
+$("readyBtn").onclick = () => { film.play().then(() => film.pause()).catch(() => {}); send({ type: "ready" }); };
+const whisper = $("whisper");
+whisper.addEventListener("pointerdown", (e) => { e.preventDefault(); whisper.classList.add("held"); send({ type: "mic", state: "whispering" }); });
+for (const ev of ["pointerup", "pointercancel", "pointerleave"]) {
+  whisper.addEventListener(ev, () => { if (!whisper.classList.contains("held")) return; whisper.classList.remove("held"); send({ type: "mic", state: "muted" }); });
+}
+
+// ---------- subtitles drawn by the app ----------
+function wireSubtitles() {
+  const tracks = Array.from(film.textTracks || []);
+  const track = tracks.find((t) => t.kind === "subtitles" || t.kind === "captions");
+  if (!track) return;
+  tracks.forEach((t) => (t.mode = "disabled"));
+  track.mode = "hidden";
+  track.oncuechange = () => { $("subs").textContent = Array.from(track.activeCues || []).map((c) => c.text.replace(/<[^>]+>/g, "")).join("\n"); };
+}
+if (film.textTracks) film.textTracks.addEventListener("addtrack", wireSubtitles);
+
+// ---------- helpers ----------
+function once(el, ev) { return new Promise((r) => el.addEventListener(ev, r, { once: true })); }
+function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+connect();

@@ -6,7 +6,8 @@
     "start": "tsx server/index.ts",
     "dev": "tsx watch server/index.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "tickets": "tsx server/tickets.ts"
   },
   "dependencies": {
     "ws": "^8.23.1"
