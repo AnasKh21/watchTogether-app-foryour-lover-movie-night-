@@ -1,0 +1,234 @@
+// Our Cinema server. Today: identity (two private links, pair codes, invite
+// setup), the iPhone spike page, your own media with byte ranges, and the
+// phone's log channel. Listens on 127.0.0.1 only; `tailscale serve --bg 8080`
+// puts HTTPS in front.
+
+import { readFileSync, writeFileSync, mkdirSync, existsSync, promises as fs } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { WebSocketServer } from "ws";
+import type { ClientMessage, ServerMessage } from "../shared/protocol.js";
+import { readJson, readBody, safeJoin, sendFile, sendHtml, sendJson } from "./http-util.js";
+import {
+  accessFor,
+  buildInvite,
+  createIdentity,
+  emptyIdentityData,
+  parseCookies,
+  TOKEN_COOKIE,
+  type IdentityData,
+  type Person,
+} from "./identity.js";
+import { MAX_LOG_BYTES, parseClientLog, type ClientLogEntry } from "./log.js";
+import { badTicketPage, ICON_SVG, manifest, settingsPage, setupPage, ticketPage, whoPage } from "./pages.js";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SPIKE_DIR = path.join(ROOT, "spike");
+const DATA_DIR = path.resolve(process.env.DATA_DIR ?? path.join(ROOT, "data"));
+const MEDIA_DIR = path.resolve(process.env.MEDIA_DIR ?? path.join(ROOT, "media"));
+const LOG_FILE = path.join(DATA_DIR, "spike-log.jsonl");
+const IDENTITY_FILE = path.join(DATA_DIR, "identity.json");
+const CONFIG_FILE = path.join(DATA_DIR, "config.json");
+const PORT = Number(process.env.PORT ?? 8080);
+const HOST = process.env.HOST ?? "127.0.0.1";
+const MEDIA_EXT = new Set([".mp4", ".m4v", ".mov", ".m3u8"]);
+const COOKIE_MAX_AGE_S = 400 * 24 * 3600;
+
+// ---------- state ----------
+mkdirSync(DATA_DIR, { recursive: true });
+
+function loadJson<T>(file: string, fallback: T): T {
+  if (!existsSync(file)) return fallback;
+  return JSON.parse(readFileSync(file, "utf8")) as T;
+}
+
+const identity = createIdentity(loadJson<IdentityData>(IDENTITY_FILE, emptyIdentityData()), {
+  save: (data) => writeFileSync(IDENTITY_FILE, JSON.stringify(data, null, 2), { mode: 0o600 }),
+});
+const owner = identity.ensureOwner();
+const config = loadJson<{ publicUrl?: string }>(CONFIG_FILE, {});
+
+/** The https address the phones use (from setup.sh, PUBLIC_URL, or the request). */
+function publicUrl(req?: IncomingMessage): string {
+  const fixed = process.env.PUBLIC_URL ?? config.publicUrl;
+  if (fixed) return fixed.replace(/\/$/, "");
+  const host = req?.headers["x-forwarded-host"] ?? req?.headers.host ?? `${HOST}:${PORT}`;
+  const proto = req?.headers["x-forwarded-proto"] ?? (String(host).endsWith(".ts.net") ? "https" : "http");
+  return `${proto}://${host}`;
+}
+
+const joinUrl = (p: Person, req?: IncomingMessage) => `${publicUrl(req)}/join/${encodeURIComponent(p.token)}`;
+
+function tokenCookie(p: Person): string {
+  return `${TOKEN_COOKIE}=${encodeURIComponent(p.token)}; Path=/; Max-Age=${COOKIE_MAX_AGE_S}; HttpOnly; Secure; SameSite=Lax`;
+}
+
+function personFrom(req: IncomingMessage): Person | null {
+  return identity.authenticate(parseCookies(req.headers.cookie)[TOKEN_COOKIE]);
+}
+
+async function writeLog(entry: ClientLogEntry): Promise<void> {
+  console.log(`[phone] ${entry.check} ${entry.event} ${entry.data === undefined ? "" : JSON.stringify(entry.data)}`);
+  await fs.appendFile(LOG_FILE, JSON.stringify(entry) + "\n");
+}
+
+async function listMedia(): Promise<string[]> {
+  try {
+    const names = await fs.readdir(MEDIA_DIR, { recursive: true });
+    return names.map(String).filter((n) => MEDIA_EXT.has(path.extname(n).toLowerCase())).sort();
+  } catch {
+    return [];
+  }
+}
+
+// ---------- routes ----------
+async function handlePublic(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+  const p = url.pathname;
+
+  if (p.startsWith("/join/")) {
+    const who = identity.authenticate(decodeURIComponent(p.slice("/join/".length)));
+    if (!who) return sendHtml(res, 404, badTicketPage()), true;
+    sendHtml(res, 200, ticketPage(who, identity.partnerOf(who)), { "Set-Cookie": tokenCookie(who) });
+    return true;
+  }
+  if (p.startsWith("/manifest/") && p.endsWith(".webmanifest")) {
+    const who = identity.authenticate(decodeURIComponent(p.slice("/manifest/".length, -".webmanifest".length)));
+    if (!who) return res.writeHead(404).end(), true;
+    res.writeHead(200, { "Content-Type": "application/manifest+json", "Cache-Control": "no-store" });
+    res.end(manifest(who));
+    return true;
+  }
+  if (p === "/who") return sendHtml(res, 200, whoPage()), true;
+  if (p === "/api/pair" && req.method === "POST") {
+    const body = await readJson(req);
+    const result = identity.redeemPairCode(typeof body?.code === "string" ? body.code : "");
+    if (!result.ok) return sendJson(res, result.reason === "locked" ? 429 : 400, { error: result.reason }), true;
+    sendJson(res, 200, { name: result.person.name }, { "Set-Cookie": tokenCookie(result.person) });
+    return true;
+  }
+  if (p === "/icon.svg") {
+    res.writeHead(200, { "Content-Type": "image/svg+xml" });
+    res.end(ICON_SVG);
+    return true;
+  }
+  if (p === "/style.css" || p === "/favicon.ico") {
+    await sendFile(req, res, path.join(SPIKE_DIR, "style.css"));
+    return true;
+  }
+  return false;
+}
+
+async function handlePerson(req: IncomingMessage, res: ServerResponse, url: URL, me: Person): Promise<void> {
+  const p = url.pathname;
+
+  if (p === "/setup") {
+    return sendHtml(res, 200, setupPage(me, identity.partnerOf(me), identity.data().shareLink, joinUrl(me, req)));
+  }
+  if (p === "/api/me" && req.method === "POST") {
+    const body = await readJson(req);
+    const renamed = identity.rename(me.id, typeof body?.name === "string" ? body.name : "");
+    return renamed ? sendJson(res, 200, { name: renamed.name }) : sendJson(res, 400, { error: "Type a name first." });
+  }
+  if (p === "/api/partner" && req.method === "POST") {
+    const body = await readJson(req);
+    const name = typeof body?.name === "string" ? body.name.trim().slice(0, 40) : "";
+    if (!name) return sendJson(res, 400, { error: "Give her a name first." });
+    const her = identity.setPartner(name);
+    return sendJson(res, 200, { name: her.name });
+  }
+  if (p === "/api/invite" && req.method === "POST") {
+    const body = await readJson(req);
+    const her = identity.partnerOf(me);
+    if (!her) return sendJson(res, 400, { error: "Save her name first (step 1)." });
+    if (!identity.setShareLink(typeof body?.shareLink === "string" ? body.shareLink : "")) {
+      return sendJson(res, 400, { error: "Paste the share link from Tailscale (it starts with https://login.tailscale.com/)." });
+    }
+    const text = buildInvite({
+      partnerName: her.name,
+      ownerName: me.name,
+      shareLink: identity.data().shareLink!,
+      joinUrl: joinUrl(her, req),
+    });
+    return sendJson(res, 200, { text });
+  }
+  if (p === "/settings") {
+    const partner = identity.partnerOf(me);
+    return sendHtml(res, 200, settingsPage(me, partner, partner ? identity.pairCodeFor(partner.id) : null));
+  }
+
+  if (req.method === "POST" && p === "/api/log") {
+    const body = await readBody(req, MAX_LOG_BYTES);
+    const parsed = body === null ? { ok: false as const, reason: "too-large" } : parseClientLog(body, Date.now());
+    if (!parsed.ok) return void res.writeHead(400).end(parsed.reason);
+    await writeLog(parsed.entry);
+    return void res.writeHead(204).end();
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(405).end();
+
+  if (p === "/api/media") return sendJson(res, 200, await listMedia());
+  if (p.startsWith("/media/")) {
+    const file = safeJoin(MEDIA_DIR, p.slice("/media".length));
+    return file ? sendFile(req, res, file) : void res.writeHead(400).end();
+  }
+  const file = safeJoin(SPIKE_DIR, p === "/" ? "/index.html" : p);
+  return file ? sendFile(req, res, file) : void res.writeHead(400).end();
+}
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", "http://local");
+  try {
+    const access = accessFor(url.pathname);
+    if (access === "public" && (await handlePublic(req, res, url))) return;
+
+    const me = personFrom(req);
+    if (!me) {
+      const wantsPage = req.method === "GET" && (req.headers.accept ?? "").includes("text/html");
+      if (wantsPage) return void res.writeHead(302, { Location: "/who" }).end();
+      return void res.writeHead(401).end();
+    }
+    if (access === "owner" && me.role !== "owner") return void res.writeHead(403).end();
+    await handlePerson(req, res, url, me);
+  } catch (err) {
+    console.error(err);
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  }
+});
+
+// The WebSocket needs a valid person cookie too (eng review A4).
+const wss = new WebSocketServer({
+  server,
+  path: "/ws",
+  maxPayload: MAX_LOG_BYTES,
+  verifyClient: ({ req }: { req: IncomingMessage }) => personFrom(req) !== null,
+});
+wss.on("connection", (ws) => {
+  const send = (m: ServerMessage) => ws.send(JSON.stringify(m));
+  send({ type: "hello", serverTime: Date.now() });
+  ws.on("message", async (raw) => {
+    let msg: ClientMessage;
+    try {
+      msg = JSON.parse(String(raw)) as ClientMessage;
+    } catch {
+      return;
+    }
+    if (msg.type === "ping") send({ type: "pong", clientSentAt: msg.clientSentAt, serverTime: Date.now() });
+    else if (msg.type === "log") {
+      const parsed = parseClientLog(JSON.stringify(msg), Date.now());
+      if (parsed.ok) await writeLog(parsed.entry);
+    }
+  });
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`Our Cinema on http://${HOST}:${PORT}  (media from ${MEDIA_DIR})`);
+  console.log(`Phone logs → ${LOG_FILE}`);
+  const base = process.env.PUBLIC_URL ?? config.publicUrl;
+  const yours = `/join/${encodeURIComponent(owner.token)}`;
+  console.log(
+    base
+      ? `\nYour ticket (open on YOUR iPhone): ${base.replace(/\/$/, "")}${yours}\nThen open Settings → Invite setup to invite her.`
+      : `\nYour ticket path: ${yours}  (put your https://…ts.net address in front; run ops/setup.sh to print it)`,
+  );
+});

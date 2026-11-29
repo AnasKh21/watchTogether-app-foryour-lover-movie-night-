@@ -1,0 +1,7 @@
+node_modules/
+.gstack/tmp/
+data/
+media/
+prepared/
+*.log
+.env

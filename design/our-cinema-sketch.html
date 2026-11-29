@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Our Cinema Screens</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one evening, told as a timeline of iPhone-landscape screens, each with a short "why" beside it. Single dark look on purpose: it is a cinema. */
+:root {
+  --ink: #0c1317;        /* the dark room */
+  --ink-2: #142028;      /* raised surfaces */
+  --velvet: #6b1d31;     /* curtain */
+  --tungsten: #f3b45c;   /* you: warm projector light */
+  --rose: #f28ea4;       /* her */
+  --paper: #f2e3c4;      /* ticket stock */
+  --text: #e9e4dc;
+  --muted: #9aa6ac;
+  --line: #24323a;
+  --display: "Caprasimo", "Cooper Black", Georgia, serif;
+  --body: "Familjen Grotesk", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { background: var(--ink); }
+body {
+  background:
+    radial-gradient(1200px 500px at 50% -120px, rgba(243,180,92,.13), transparent 70%),
+    radial-gradient(900px 600px at 100% 40%, rgba(242,142,164,.06), transparent 70%),
+    var(--ink);
+  color: var(--text);
+  font: 16px/1.55 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 80px;
+}
+.wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 56px; }
+
+header { display: grid; gap: 14px; max-width: 64ch; }
+.kicker { color: var(--tungsten); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; font-size: .78rem; }
+h1 { font: 400 clamp(2.4rem, 6vw, 4.2rem)/1 var(--display); margin: 0; text-wrap: balance; }
+h1 span { color: var(--rose); }
+header p { margin: 0; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 18px; font-size: .9rem; color: var(--muted); }
+.legend b { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+
+/* one scene = device + notes */
+.scene { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 28px; align-items: center;
+  animation: rise .7s cubic-bezier(.2,.7,.2,1) both; }
+.scene:nth-of-type(2){animation-delay:.08s}.scene:nth-of-type(3){animation-delay:.16s}
+.scene:nth-of-type(4){animation-delay:.24s}.scene:nth-of-type(5){animation-delay:.32s}.scene:nth-of-type(6){animation-delay:.4s}
+@keyframes rise { from { transform: translateY(18px); } to { transform: none; } }
+@media (max-width: 760px) { .scene { grid-template-columns: minmax(0,1fr); gap: 16px; } }
+
+.notes { display: grid; gap: 10px; min-width: 0; }
+.time { font: 400 1.05rem/1 var(--display); color: var(--tungsten); }
+.notes h2 { margin: 0; font: 400 1.7rem/1.1 var(--display); text-wrap: balance; }
+.notes ul { margin: 0; padding-left: 1.1em; color: var(--muted); display: grid; gap: 6px; }
+.notes li strong { color: var(--text); font-weight: 600; }
+.tech { font-size: .85rem; color: var(--muted); border-left: 2px solid var(--line); padding-left: 12px; }
+
+/* ---------- the iPhone (landscape) ---------- */
+.device { container-type: inline-size; width: 100%; max-width: 100%; }
+.phone { position: relative; aspect-ratio: 2.16; background: #05080a; border-radius: 7.5cqw; padding: 1.5cqw;
+  box-shadow: 0 0 0 .35cqw #2a3339, 0 3cqw 6cqw rgba(0,0,0,.55); }
+.island { position: absolute; left: 2.6cqw; top: 50%; translate: 0 -50%; width: 1.5cqw; height: 9cqw; border-radius: 1cqw; background: #000; z-index: 5; }
+.screen { position: relative; height: 100%; border-radius: 6cqw; overflow: hidden; background: var(--ink-2); font-size: 2.1cqw; }
+
+/* ---------- reusable "film still" painted in CSS ---------- */
+.still { position: absolute; inset: 0; overflow: hidden;
+  background: linear-gradient(180deg, #2b3550 0%, #8a5a6e 38%, #f0a467 62%, #f6c88b 70%, #3c4a57 71%, #22303a 100%); }
+.still .sun { position: absolute; left: 58%; top: 50%; width: 11%; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle, #fff2cf 0 40%, #ffd28a 60%, rgba(255,200,120,0) 72%); }
+.still .roofs { position: absolute; inset: 0; background: #1a232b;
+  clip-path: polygon(0 66%, 6% 66%, 6% 58%, 10% 58%, 10% 52%, 12% 46%, 14% 52%, 14% 60%, 22% 60%, 22% 55%, 30% 55%, 30% 63%, 38% 63%, 38% 57%, 41% 50%, 44% 57%, 44% 64%, 70% 64%, 70% 56%, 76% 56%, 76% 49%, 79% 41%, 82% 49%, 82% 60%, 90% 60%, 90% 54%, 100% 54%, 100% 100%, 0 100%); }
+.still .bridge { position: absolute; left: 0; right: 0; top: 76%; height: 2.5%; background: #0e161c; }
+.still .pair { position: absolute; left: 47%; top: 61%; width: 7%; height: 16%; }
+.still .pair i { position: absolute; bottom: 0; width: 42%; height: 100%; background: #0b1116;
+  border-radius: 45% 45% 10% 10% / 22% 22% 6% 6%; }
+.still .pair i::before { content: ""; position: absolute; left: 22%; top: -28%; width: 56%; aspect-ratio: 1; border-radius: 50%; background: #0b1116; }
+.still .pair i:last-child { left: 46%; height: 88%; }
+.still .grain { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.45)); }
+
+/* ---------- faces (CSS-drawn webcams) ---------- */
+.face { position: relative; border-radius: 50%; overflow: hidden; flex: none;
+  background:
+    radial-gradient(circle at 50% 40%, var(--skin) 0 21%, transparent 21.5%),
+    radial-gradient(ellipse 46% 40% at 50% 100%, var(--shirt) 0 99%, transparent 100%),
+    radial-gradient(circle at 30% 20%, var(--room-hi), var(--room)); }
+.face.you { --skin: #d9a77f; --shirt: #31424d; --room: #3a2c1f; --room-hi: #6a4a2b; box-shadow: 0 0 0 .45cqw var(--tungsten); }
+.face.her { --skin: #c98d6a; --shirt: #7b3346; --room: #2b2433; --room-hi: #5a3a4e; box-shadow: 0 0 0 .45cqw var(--rose); }
+.face.glow { box-shadow: 0 0 0 .45cqw var(--rose), 0 0 2.6cqw .4cqw rgba(242,142,164,.8); animation: pulse 2.4s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 .45cqw var(--rose), 0 0 1.2cqw .1cqw rgba(242,142,164,.4); } }
+.face.panel { border-radius: 3.2cqw; }
+.face.panel { background:
+    radial-gradient(circle at 50% 42%, var(--skin) 0 15%, transparent 15.4%),
+    radial-gradient(ellipse 34% 36% at 50% 100%, var(--shirt) 0 99%, transparent 100%),
+    radial-gradient(circle at 30% 20%, var(--room-hi), var(--room)); }
+
+.chip { display: inline-flex; align-items: center; gap: .6em; padding: .45em .9em; border-radius: 99px; background: rgba(10,16,20,.62);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-weight: 500; white-space: nowrap; }
+.dot { width: .6em; height: .6em; border-radius: 50%; background: #7ddc9a; }
+
+/* ---------- 1. ticket / curtain ---------- */
+.curtain { position: absolute; inset: 0;
+  background:
+    linear-gradient(180deg, rgba(0,0,0,.35), transparent 18%, transparent 80%, rgba(0,0,0,.5)),
+    repeating-linear-gradient(90deg, #4c1222 0 1.2cqw, var(--velvet) 2.6cqw, #8a2a41 3.4cqw, var(--velvet) 4.2cqw, #4c1222 5.6cqw); }
+.curtain::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 9%;
+  background: repeating-linear-gradient(90deg, #3d0f1c 0 3cqw, #5c1828 6cqw); box-shadow: 0 .6cqw 1.4cqw rgba(0,0,0,.5); }
+.ticket { position: absolute; left: 50%; top: 52%; translate: -50% -50%; rotate: -3deg; width: 52%; color: #2a1c14;
+  background: var(--paper); border-radius: 1.2cqw; padding: 2.6cqw 3.4cqw; display: grid; grid-template-columns: 1fr auto; gap: 1.4cqw 3cqw;
+  box-shadow: 0 2cqw 4cqw rgba(0,0,0,.45);
+  -webkit-mask: radial-gradient(circle 1.3cqw at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 1.3cqw at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat;
+          mask: radial-gradient(circle 1.3cqw at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 1.3cqw at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat; }
+.ticket .admit { grid-column: 1 / -1; font-weight: 700; letter-spacing: .12em; font-size: 1.5cqw; color: var(--velvet); }
+.ticket .film { font: 400 4.4cqw/1 var(--display); }
+.ticket .meta { font-size: 1.75cqw; line-height: 1.45; }
+.ticket .stub { border-left: .25cqw dashed #b9a582; padding-left: 2.4cqw; display: grid; align-content: center; text-align: center; font-size: 1.6cqw; }
+.ticket .stub b { font: 400 4cqw/1 var(--display); color: var(--velvet); }
+.lobby { position: absolute; left: 50%; bottom: 7%; translate: -50% 0; display: flex; gap: 1.6cqw; font-size: 1.8cqw; }
+.lobby .waiting .dot { background: #59656b; animation: blink 1.4s infinite; }
+@keyframes blink { 50% { opacity: .3; } }
+
+/* ---------- 2. film match ---------- */
+.match { position: absolute; inset: 0; display: grid; grid-template-columns: 38% 1fr; gap: 4cqw; padding: 4cqw 6cqw 4cqw 7cqw;
+  background: radial-gradient(60% 90% at 20% 50%, rgba(242,142,164,.14), transparent), var(--ink-2); }
+.poster-stack { position: relative; }
+.poster { position: absolute; inset: 0; border-radius: 2.4cqw; overflow: hidden; box-shadow: 0 2cqw 3cqw rgba(0,0,0,.5); }
+.poster.back { rotate: 6deg; translate: 3cqw 0; background: linear-gradient(160deg, #1f4b4f, #0f2427); }
+.poster.back::after { content: "Paterson"; position: absolute; left: 2cqw; bottom: 2cqw; font: 400 2.6cqw var(--display); color: #cfe3dc; }
+.poster.front { rotate: -4deg; }
+.poster.front .still { inset: 0; }
+.poster .ptitle { position: absolute; left: 0; right: 0; bottom: 0; padding: 6cqw 2cqw 2cqw; background: linear-gradient(transparent, rgba(0,0,0,.85));
+  font: 400 3.4cqw/1 var(--display); }
+.poster .ptitle small { display: block; font: 500 1.5cqw var(--body); color: #d7cfc4; margin-top: .8cqw; }
+.match-side { display: grid; align-content: center; gap: 2.2cqw; }
+.toast { font: 400 4.2cqw/1.05 var(--display); }
+.toast em { font-style: normal; color: var(--rose); }
+.votes { display: flex; gap: 1.2cqw; flex-wrap: wrap; }
+.vbtn { border-radius: 99px; padding: 1.1cqw 2cqw; font-weight: 600; font-size: 1.8cqw; border: .2cqw solid var(--line); color: var(--text); background: #0f181d; }
+.vbtn.yes { background: var(--rose); border-color: var(--rose); color: #2b0f18; }
+.tally { font-size: 1.7cqw; color: var(--muted); }
+
+/* ---------- 3. theatre ---------- */
+.topbar { position: absolute; left: 0; right: 0; top: 0; padding: 2.4cqw 5cqw 5cqw 7cqw; display: flex; justify-content: space-between; align-items: center;
+  background: linear-gradient(rgba(0,0,0,.55), transparent); font-size: 1.8cqw; }
+.topbar .title { font: 400 2.4cqw var(--display); }
+.bubbles { position: absolute; right: 4.5cqw; top: 8cqw; display: flex; gap: 1.4cqw; }
+.bubbles .face { width: 9cqw; height: 9cqw; }
+.heartfloat { position: absolute; right: 6.6cqw; top: 17.5cqw; font-size: 2.6cqw; color: var(--rose); animation: floatup 2.4s ease-in infinite; }
+@keyframes floatup { 0% { transform: translateY(0) scale(.9); } 100% { transform: translateY(-6cqw) scale(1.25); opacity: .1; } }
+.subs { position: absolute; left: 50%; bottom: 9%; translate: -50% 0; text-align: center; width: 70%;
+  font-weight: 600; font-size: 3cqw; line-height: 1.25; color: #fff; text-shadow: 0 .25cqw .6cqw rgba(0,0,0,.9), 0 0 .2cqw #000; }
+.side-ctrl { position: absolute; right: 4.5cqw; bottom: 6cqw; display: grid; gap: 1.4cqw; justify-items: end; }
+.round { width: 6.4cqw; height: 6.4cqw; border-radius: 50%; display: grid; place-items: center; background: rgba(10,16,20,.6);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: .2cqw solid rgba(255,255,255,.18); font-size: 2.8cqw; color: var(--rose); }
+.whisper { display: flex; align-items: center; gap: 1cqw; padding: 1.3cqw 2.2cqw; border-radius: 99px; background: rgba(243,180,92,.92); color: #2a1a07; font-weight: 700; font-size: 1.8cqw; }
+.mic { width: 1.5cqw; height: 2.3cqw; border-radius: 1cqw; border: .3cqw solid currentColor; position: relative; }
+.mic::after { content: ""; position: absolute; left: 50%; bottom: -1.1cqw; width: .3cqw; height: .8cqw; background: currentColor; translate: -50% 0; }
+.scrub { position: absolute; left: 7cqw; right: 22cqw; bottom: 3cqw; height: .5cqw; border-radius: 1cqw; background: rgba(255,255,255,.22); }
+.scrub::before { content: ""; position: absolute; inset: 0 62% 0 0; border-radius: inherit; background: var(--tungsten); }
+.scrub i { position: absolute; top: 50%; translate: -50% -50%; width: 1.4cqw; height: 1.4cqw; border-radius: 50%; }
+.scrub i.y { left: 38%; background: var(--tungsten); }
+.scrub i.h { left: 38.2%; background: var(--rose); box-shadow: 0 0 0 .3cqw rgba(0,0,0,.4); }
+
+/* ---------- 4. pause ---------- */
+.pause { position: absolute; inset: 0; background: radial-gradient(70% 90% at 50% 40%, #1d2a32, #0a1013); }
+.pause .faces { position: absolute; left: 7cqw; right: 5cqw; top: 4cqw; bottom: 12cqw; display: grid; grid-template-columns: 1fr 1fr; gap: 2cqw; }
+.pause .face.panel { width: 100%; height: 100%; }
+.tag { position: absolute; left: 1.6cqw; bottom: 1.6cqw; font-size: 1.7cqw; }
+.mini { position: absolute; left: 50%; bottom: 2.2cqw; translate: -50% 0; width: 15cqw; aspect-ratio: 16/9; border-radius: 1.2cqw; overflow: hidden; box-shadow: 0 0 0 .25cqw rgba(255,255,255,.25); }
+.pausebar { position: absolute; left: 7cqw; right: 5cqw; bottom: 2.6cqw; display: flex; justify-content: space-between; align-items: center; font-size: 1.8cqw; }
+.play { padding: 1.2cqw 2.4cqw; border-radius: 99px; background: var(--text); color: var(--ink); font-weight: 700; }
+
+/* ---------- 5. credits ---------- */
+.credits { position: absolute; inset: 0; padding: 3.6cqw 5cqw 3.6cqw 7cqw; display: grid; grid-template-rows: auto 1fr auto; gap: 2cqw;
+  background: linear-gradient(180deg, #101a20, #0b1114); }
+.credits h3 { margin: 0; font: 400 3.6cqw/1 var(--display); }
+.credits h3 small { font: 500 1.7cqw var(--body); color: var(--muted); margin-left: 1.4cqw; }
+.reel { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 1.6cqw; }
+.snap { position: relative; border-radius: 1.6cqw; overflow: hidden; background: #000; display: grid; grid-template-rows: 1fr auto; }
+.snap .pairfaces { display: grid; grid-template-columns: 1fr 1fr; gap: .4cqw; }
+.snap .face.panel { border-radius: 0; width: 100%; height: 100%; }
+.snap .cap { display: flex; justify-content: space-between; padding: .8cqw 1.2cqw; font-size: 1.5cqw; background: #141e24; font-variant-numeric: tabular-nums; }
+.snap .cap b { color: var(--rose); font-weight: 600; }
+.creditbar { display: flex; justify-content: space-between; align-items: center; gap: 2cqw; font-size: 1.7cqw; }
+.stubs { display: flex; gap: .8cqw; }
+.stubs span { width: 5.4cqw; height: 3.2cqw; border-radius: .5cqw; background: var(--paper); rotate: var(--r); box-shadow: 0 .4cqw .8cqw rgba(0,0,0,.4); }
+.subpick { display: flex; gap: .8cqw; }
+.subpick span { padding: .7cqw 1.4cqw; border-radius: 99px; border: .2cqw solid var(--line); color: var(--muted); }
+.subpick span.on { border-color: var(--rose); color: var(--rose); background: rgba(242,142,164,.1); }
+
+/* ---------- duel (mini-game) ---------- */
+.duel { position: absolute; inset: 0; padding: 3cqw 5cqw 3cqw 7cqw; display: grid; grid-template-rows: auto 1fr auto; gap: 1.6cqw;
+  background: repeating-conic-gradient(from 0deg at 50% 55%, rgba(243,180,92,.06) 0 6deg, transparent 6deg 12deg), radial-gradient(60% 80% at 50% 55%, #22313a, #0b1114); }
+.duel-head { display: flex; justify-content: space-between; align-items: baseline; }
+.duel-head b { font: 400 3.2cqw/1 var(--display); }
+.duel-head span { font-size: 1.7cqw; color: var(--muted); }
+.arena { display: grid; grid-template-columns: 1fr auto 1fr; gap: 2cqw; align-items: center; min-height: 0; }
+.fighter { display: grid; gap: 1cqw; height: 100%; grid-template-rows: 1fr auto; min-height: 0; }
+.fighter .face.panel { width: 100%; height: 100%; }
+.meter { height: 1.2cqw; border-radius: 1cqw; background: #1b262d; overflow: hidden; }
+.meter i { display: block; height: 100%; width: var(--w); background: var(--c); border-radius: inherit; }
+.meter-label { display: flex; justify-content: space-between; font-size: 1.5cqw; color: var(--muted); }
+.vs { display: grid; justify-items: center; gap: .6cqw; }
+.vs .clock { font: 400 6cqw/1 var(--display); color: var(--tungsten); font-variant-numeric: tabular-nums; }
+.vs small { font-size: 1.5cqw; color: var(--muted); }
+.stakes { display: flex; justify-content: space-between; gap: 2cqw; font-size: 1.7cqw; }
+.stakes span { display: inline-flex; align-items: center; gap: 1cqw; }
+.stakes i { width: 3cqw; height: 4.2cqw; border-radius: .5cqw; background: var(--pc); box-shadow: 0 0 0 .2cqw var(--ring); }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+
+footer { color: var(--muted); font-size: .9rem; max-width: 70ch; border-top: 1px solid var(--line); padding-top: 20px; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <div class="kicker">Sketch · one movie night, screen by screen</div>
+    <h1>Our Cinema, <span>for two</span></h1>
+    <p>How the app looks on two iPhones held sideways, from the invitation in the afternoon to the end credits. Faces and the film still are drawn placeholders. Your real cameras and films go there.</p>
+    <div class="legend"><span><b style="background:var(--tungsten)"></b>You</span><span><b style="background:var(--rose)"></b>Her</span></div>
+  </header>
+
+  <!-- 1 -->
+  <section class="scene">
+    <div class="device"><div class="phone"><div class="island"></div><div class="screen">
+      <div class="curtain"></div>
+      <div class="ticket">
+        <div class="admit">ADMIT TWO · PRIVATE SCREENING</div>
+        <div>
+          <div class="film">Before Sunrise</div>
+          <div class="meta">Tonight · doors open 21:00<br>English &amp; French subtitles · 1h 41m</div>
+        </div>
+        <div class="stub"><b>2</b>seat<br>next to you</div>
+      </div>
+      <div class="lobby">
+        <span class="chip"><span class="dot"></span>You · in the lobby</span>
+        <span class="chip waiting"><span class="dot"></span>Her · on her way</span>
+      </div>
+    </div></div></div>
+    <div class="notes">
+      <div class="time">20:55 · the lock screen</div>
+      <h2>The curtain stays shut until you're both here</h2>
+      <ul>
+        <li>You send a <strong>ticket</strong>, not a link. It holds the film, the time and her seat.</li>
+        <li>The <strong>curtain is the lock</strong>. Nobody can start the film alone, and the private link only works on your two phones.</li>
+        <li>When both dots turn green, the curtain opens and the film starts for both of you at once.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 2 -->
+  <section class="scene">
+    <div class="device"><div class="phone"><div class="island"></div><div class="screen">
+      <div class="match">
+        <div class="poster-stack">
+          <div class="poster back"></div>
+          <div class="poster front"><div class="still"><div class="sun"></div><div class="roofs"></div><div class="bridge"></div><div class="pair"><i></i><i></i></div><div class="grain"></div></div>
+            <div class="ptitle">Before Sunrise<small>1995 · Romance · 1h 41m</small></div></div>
+        </div>
+        <div class="match-side">
+          <div class="toast">It's a match.<br><em>You both said yes.</em></div>
+          <div class="votes"><span class="vbtn">Not tonight</span><span class="vbtn yes">Yes</span><span class="vbtn">Only if we cuddle</span></div>
+          <div class="tally">You liked 4 · she liked 3 · 1 match so far</div>
+        </div>
+      </div>
+    </div></div></div>
+    <div class="notes">
+      <div class="time">Afternoon · choosing the film</div>
+      <h2>Swipe on your own, match together</h2>
+      <ul>
+        <li>Each of you swipes through your library <strong>privately</strong> during the day.</li>
+        <li>The first film you both say yes to <strong>lights up on both phones</strong> and becomes the ticket.</li>
+        <li>Posters, year and runtime come from the film database, so your files look like a real catalogue.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 2b: duel -->
+  <section class="scene">
+    <div class="device"><div class="phone"><div class="island"></div><div class="screen">
+      <div class="duel">
+        <div class="duel-head"><b>Don't Laugh</b><span>Round 2 of 3 · winner picks tonight's film</span></div>
+        <div class="arena">
+          <div class="fighter"><div class="face panel you"></div><div><div class="meter-label"><span>You</span><span>smile 34%</span></div><div class="meter"><i style="--w:34%;--c:var(--tungsten)"></i></div></div></div>
+          <div class="vs"><div class="clock">0:07</div><small>first to smile loses</small></div>
+          <div class="fighter"><div class="face panel her"></div><div><div class="meter-label"><span>Her</span><span>smile 81%</span></div><div class="meter"><i style="--w:81%;--c:var(--rose)"></i></div></div></div>
+        </div>
+        <div class="stakes">
+          <span><i style="--pc:linear-gradient(160deg,#1f4b4f,#0f2427);--ring:var(--tungsten)"></i>Your film: Paterson</span>
+          <span>Her film: Before Sunrise<i style="--pc:linear-gradient(180deg,#2b3550,#f0a467);--ring:var(--rose)"></i></span>
+        </div>
+      </div>
+    </div></div></div>
+    <div class="notes">
+      <div class="time">20:58 · no match? Duel for it</div>
+      <h2>Quick games in the lobby decide the film</h2>
+      <ul>
+        <li>If the swipe gives <strong>no match or too many</strong>, each of you puts one film on the table and you play.</li>
+        <li><strong>Best of 3 rounds</strong>, about 10 to 30 seconds each, picked at random from the lobby arcade.</li>
+        <li>This round uses your <strong>live cameras</strong>: the phone watches for a smile, and the first one to crack loses the round.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 3 -->
+  <section class="scene">
+    <div class="device"><div class="phone"><div class="island"></div><div class="screen">
+      <div class="still"><div class="sun"></div><div class="roofs"></div><div class="bridge"></div><div class="pair"><i></i><i></i></div><div class="grain"></div></div>
+      <div class="topbar"><span class="title">Before Sunrise</span><span class="chip"><span class="dot"></span>In sync · 0.04 s apart</span></div>
+      <div class="bubbles"><div class="face you"></div><div class="face her glow"></div></div>
+      <div class="heartfloat">♥</div>
+      <div class="subs">Stay a little longer.<br>Just until the sun comes up.</div>
+      <div class="side-ctrl"><div class="round">♥</div><div class="whisper"><span class="mic"></span>Hold to whisper</div></div>
+      <div class="scrub"><i class="y"></i><i class="h"></i></div>
+    </div></div></div>
+    <div class="notes">
+      <div class="time">21:00 · the film</div>
+      <h2>The film fills the screen, she stays in the corner</h2>
+      <ul>
+        <li><strong>Real subtitles</strong>, switchable and resizable, never burned into the picture.</li>
+        <li>Cameras stay on, <strong>mics stay closed</strong> so the film doesn't echo. Hold the button to whisper and the film dips for a second.</li>
+        <li>Her bubble <strong>glows when she taps the heart</strong>, and a snapshot of both faces is saved for later.</li>
+        <li>The two dots on the timeline show you're at the same second.</li>
+      </ul>
+      <div class="tech">iPhone note: this is the app's own landscape view, not Apple's fullscreen player. Apple's player would hide her face and your buttons.</div>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section class="scene">
+    <div class="device"><div class="phone"><div class="island"></div><div class="screen">
+      <div class="pause">
+        <div class="faces">
+          <div class="face panel you"><span class="chip tag">You · mic on</span></div>
+          <div class="face panel her"><span class="chip tag">Her · mic on</span></div>
+        </div>
+        <div class="pausebar">
+          <span class="chip">Paused by her at 1:02:13 · "snack break"</span>
+          <span class="play">Play together · 1 of 2 ready</span>
+        </div>
+      </div>
+    </div></div></div>
+    <div class="notes">
+      <div class="time">1:02:13 · someone pauses</div>
+      <h2>Pausing is when you get to see each other</h2>
+      <ul>
+        <li>The film shrinks away and <strong>both faces fill the screen</strong>. Mics open by themselves.</li>
+        <li>The pause can carry a reason ("snack break", "WAIT, what?").</li>
+        <li>The film resumes only when <strong>both of you tap ready</strong>, at exactly the same frame.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 5 -->
+  <section class="scene">
+    <div class="device"><div class="phone"><div class="island"></div><div class="screen">
+      <div class="credits">
+        <h3>Your night<small>Before Sunrise · 29 Nov</small></h3>
+        <div class="reel">
+          <div class="snap"><div class="pairfaces"><div class="face panel you"></div><div class="face panel her"></div></div><div class="cap"><span>0:14:52</span><b>♥ both</b></div></div>
+          <div class="snap"><div class="pairfaces"><div class="face panel you"></div><div class="face panel her"></div></div><div class="cap"><span>0:48:10</span><b>laughed</b></div></div>
+          <div class="snap"><div class="pairfaces"><div class="face panel you"></div><div class="face panel her"></div></div><div class="cap"><span>1:02:13</span><b>paused</b></div></div>
+          <div class="snap"><div class="pairfaces"><div class="face panel you"></div><div class="face panel her"></div></div><div class="cap"><span>1:36:40</span><b>cried</b></div></div>
+        </div>
+        <div class="creditbar">
+          <div class="stubs" aria-label="Ticket stubs of past films"><span style="--r:-6deg"></span><span style="--r:4deg"></span><span style="--r:-2deg"></span><span style="--r:7deg"></span></div>
+          <div class="subpick"><span>English</span><span>French</span><span class="on">Us</span></div>
+        </div>
+      </div>
+    </div></div></div>
+    <div class="notes">
+      <div class="time">Credits · the memory</div>
+      <h2>Every film leaves a ticket stub and a reel</h2>
+      <ul>
+        <li>The moments you both reacted, <strong>your two faces side by side</strong> with the time in the film.</li>
+        <li>The stub goes on your <strong>Our Cinema wall</strong> with all the films you've watched together.</li>
+        <li><strong>The "Us" subtitle track</strong>: rewatch the film and your whispers and faces come back at the exact second they happened.</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>Built in this order: first the solid part (picture quality, subtitles, sync, cameras, the pause), tested on her iPhone. Then the cute part (ticket, curtain, film match, reel, "Us" track). Films stream from your laptop for now, and later from the cloud.</footer>
+</div>
+</body>
+</html>

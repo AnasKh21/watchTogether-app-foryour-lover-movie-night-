@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Our Cinema">
+<title>Our Cinema · iPhone spike</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Familjen+Grotesk:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- S1: the app's own landscape theatre. The film never goes to Apple's
+       fullscreen player, so our overlay (face, subtitles, whisper) stays on top. -->
+  <section id="theatre" aria-label="Theatre">
+    <video id="film" playsinline webkit-playsinline preload="metadata"></video>
+    <div id="subs" aria-live="polite"></div>
+    <video id="face" class="bubble" playsinline muted autoplay aria-label="Your camera"></video>
+    <div class="topbar">
+      <span class="title">Our Cinema · spike</span>
+      <span class="chip" id="conn"><i class="dot"></i><span>connecting…</span></span>
+    </div>
+    <div class="controls">
+      <button id="play" type="button">Play</button>
+      <button id="whisper" type="button" class="whisper">Hold to whisper</button>
+    </div>
+  </section>
+
+  <main>
+    <header>
+      <h1>iPhone spike</h1>
+      <p>Each check sends its result to the laptop (<code>data/spike-log.jsonl</code>). Run it once in a Safari tab, then again from the Home Screen app.</p>
+      <p class="meta" id="device"></p>
+      <p><a href="/settings">Settings &amp; invite</a></p>
+    </header>
+
+    <section class="card">
+      <h2>Film source</h2>
+      <label for="source">Play from</label>
+      <select id="source">
+        <option value="https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8">Apple sample stream (HLS, with subtitles)</option>
+      </select>
+      <p class="hint">Put an .mp4 film in the project's <code>media/</code> folder to test with your own file. S4 needs your own file: Web Audio stays silent on another site's video.</p>
+      <button id="load" type="button">Load film</button>
+    </section>
+
+    <ol class="checks">
+      <li data-check="S1">
+        <h3>S1 · Film plays in our own theatre</h3>
+        <p>Tap Play. Turn the phone sideways. Does the film play <strong>inside the page</strong>, with your face bubble, subtitles and buttons still on top (no Apple fullscreen player)?</p>
+        <div class="answers"><button data-answer="pass">Yes</button><button data-answer="fail">No</button></div>
+      </li>
+      <li data-check="S2">
+        <h3>S2 · Camera + mic opened once, mic muted</h3>
+        <p>Start the film, then tap below. Keep listening. Did the <strong>film's volume or output</strong> (speaker, earpiece) change when the camera came on?</p>
+        <button id="cam" type="button">Turn on camera</button>
+        <div class="answers"><button data-answer="pass">No change</button><button data-answer="fail">It changed</button></div>
+      </li>
+      <li data-check="S4">
+        <h3>S4 · Whisper lowers the film</h3>
+        <p>Use your own file from <code>media/</code>. Tap <em>Route film sound</em>, play, then hold <em>Hold to whisper</em>. Is the film still audible, and quieter while held?</p>
+        <button id="duck" type="button">Route film sound (Web Audio)</button>
+        <button id="duckMuted" type="button" class="ghost">Use fallback: mute while held</button>
+        <div class="answers"><button data-answer="pass">Quieter, still audible</button><button data-answer="silent">Film went silent</button><button data-answer="fail">No difference</button></div>
+      </li>
+      <li data-check="S6">
+        <h3>S6 · Measure freezes (speed change vs jump)</h3>
+        <p>With the film playing, tap Measure. It changes speed for 4 s, then jumps 3 times, and records any freeze. Automatic, just watch.</p>
+        <button id="measure" type="button">Measure</button>
+        <output id="measureOut"></output>
+      </li>
+      <li data-check="S7">
+        <h3>S7 · Screen stays awake</h3>
+        <p>Tap below, then leave the phone alone with the film playing for 10 minutes. Did the screen stay on?</p>
+        <button id="wake" type="button">Keep screen awake</button>
+        <div class="answers"><button data-answer="pass">Stayed on</button><button data-answer="fail">Turned off</button></div>
+      </li>
+      <li data-check="S8">
+        <h3>S8 · Leave the app for 30 s</h3>
+        <p>With the camera on and the film playing, switch to another app for 30 s, then come back. The page measures what it has to restore. Automatic.</p>
+        <output id="awayOut"></output>
+      </li>
+      <li data-check="S10" class="later">
+        <h3>S10 · Home Screen app</h3>
+        <p>Share → Add to Home Screen, open it from there, and run S1-S8 again. The page logs which mode it's in.</p>
+      </li>
+      <li class="later"><h3>Needs Jellyfin, ffmpeg or a second phone</h3><p>S3 faces through the relay, S5 echo, S9 direct path, S11 Jellyfin subtitles, S12 film still preparing. These come next.</p></li>
+    </ol>
+  </main>
+  <script src="/spike.js"></script>
+</body>
+</html>
