@@ -1,0 +1,42 @@
+# Our Cinema background services. ops/setup.sh starts them:
+#   docker compose -f ops/compose.yaml up -d
+# Paths are relative to this folder. ops/.env (written by setup.sh, not in git)
+# sets OC_UID/OC_GID so files in data/ stay yours.
+
+name: our-cinema
+
+services:
+  # TURN relay for the camera call. Host networking so it can bind the
+  # laptop's Tailscale IP (tailscale0) directly; config from ops/render-turn-conf.ts.
+  coturn:
+    image: coturn/coturn:4.19.2
+    network_mode: host
+    user: "${OC_UID:-1000}:${OC_GID:-1000}"
+    restart: unless-stopped
+    # Replaces the image's default command, which looks up a public IP for
+    # external-ip; ours is the Tailscale IP from the config file.
+    command: ["-c", "/etc/coturn/turnserver.conf"]
+    volumes:
+      - ../data/turnserver.conf:/etc/coturn/turnserver.conf:ro
+    tmpfs:
+      - /var/lib/coturn
+
+  # Film library. No published port: only the app server on this laptop
+  # talks to it, at http://10.77.77.10:8096 on the private "cinema" network.
+  jellyfin:
+    image: jellyfin/jellyfin:12.4.20261026-211555
+    user: "${OC_UID:-1000}:${OC_GID:-1000}"
+    restart: unless-stopped
+    networks:
+      cinema:
+        ipv4_address: 10.77.77.10
+    volumes:
+      - ../data/jellyfin/config:/config
+      - ../data/jellyfin/cache:/cache
+      - ${OC_MEDIA_DIR:-../media}:/media:ro
+
+networks:
+  cinema:
+    ipam:
+      config:
+        - subnet: 10.77.77.0/24
