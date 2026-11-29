@@ -16,6 +16,7 @@ describe("parseClientMessage", () => {
     [{ type: "pause" }],
     [{ type: "pause", reason: "snack break" }],
     [{ type: "ready" }],
+    [{ type: "turn-refresh" }],
     [{ type: "mic", state: "whispering" }],
     [{ type: "mic", state: "muted" }],
     [{ type: "log", check: "S1", event: "answer", data: { a: 1 } }],
