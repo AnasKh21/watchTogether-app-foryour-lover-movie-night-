@@ -1,10 +1,53 @@
 // One source of truth for every message between phone and server (eng review,
-// red flag 8: no hand-synced lists). Grows with each build step.
+// red flag 8: no hand-synced lists).
+
+/** Room state (eng review R2): the film itself. Mics are a separate per-person layer. */
+export type RoomState = "idle" | "preparing" | "playing" | "hold" | "paused" | "ended";
+export type MicState = "muted" | "whispering" | "open";
+
+export interface Anchor {
+  /** film position (s) at `atServerTime` */
+  positionS: number;
+  atServerTime: number;
+  playing: boolean;
+}
+
+export interface PersonView {
+  id: string;
+  name: string;
+  connected: boolean;
+  away: boolean;
+  mic: MicState;
+  ready: boolean;
+}
+
+export interface RoomSnapshot {
+  state: RoomState;
+  filmId: string | null;
+  anchor: Anchor;
+  pause: { by: string; reason: string } | null;
+  hold: { reason: "buffer" | "ack-timeout" } | null;
+  prepareId: string | null;
+  duck: boolean;
+  people: PersonView[];
+}
 
 export type ClientMessage =
   | { type: "log"; check: string; event: string; data?: unknown }
-  | { type: "ping"; clientSentAt: number };
+  | { type: "ping"; clientSentAt: number }
+  | { type: "beat" }
+  | { type: "start"; filmId: string; positionS?: number }
+  | { type: "ack"; prepareId: string; bufferedAheadS: number }
+  | { type: "missed"; prepareId: string }
+  | { type: "report"; positionS: number; bufferedAheadS: number; seekLatencyMs?: number }
+  | { type: "pause"; reason?: string }
+  | { type: "ready" }
+  | { type: "mic"; state: "whispering" | "muted" };
 
 export type ServerMessage =
+  | { type: "hello"; serverTime: number; you: string }
   | { type: "pong"; clientSentAt: number; serverTime: number }
-  | { type: "hello"; serverTime: number };
+  | { type: "snapshot"; room: RoomSnapshot; serverTime: number }
+  | { type: "prepare"; prepareId: string; filmId: string; positionS: number }
+  | { type: "play"; positionS: number; atServerTime: number }
+  | { type: "seek"; toPositionS: number };
