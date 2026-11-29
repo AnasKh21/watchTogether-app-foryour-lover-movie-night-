@@ -42,7 +42,8 @@ export type ClientMessage =
   | { type: "report"; positionS: number; bufferedAheadS: number; seekLatencyMs?: number }
   | { type: "pause"; reason?: string }
   | { type: "ready" }
-  | { type: "mic"; state: "whispering" | "muted" };
+  | { type: "mic"; state: "whispering" | "muted" }
+  | { type: "turn-refresh" };
 
 export type ServerMessage =
   | { type: "hello"; serverTime: number; you: string }
@@ -50,4 +51,11 @@ export type ServerMessage =
   | { type: "snapshot"; room: RoomSnapshot; serverTime: number }
   | { type: "prepare"; prepareId: string; filmId: string; positionS: number }
   | { type: "play"; positionS: number; atServerTime: number }
-  | { type: "seek"; toPositionS: number };
+  | { type: "seek"; toPositionS: number }
+  /** Short-lived relay pass for the camera call (eng review: relay-only ICE). */
+  | {
+      type: "turn";
+      iceServers: { urls: string[]; username: string; credential: string }[];
+      iceTransportPolicy: "relay";
+      expiresAt: number;
+    };

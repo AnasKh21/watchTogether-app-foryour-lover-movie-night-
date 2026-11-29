@@ -22,6 +22,7 @@ import {
 } from "./identity.js";
 import { MAX_LOG_BYTES, parseClientLog, type ClientLogEntry } from "./log.js";
 import { createRoom } from "./room/room.js";
+import { turnCredentials } from "./rtc/turn.js";
 import { parseClientMessage } from "./room/messages.js";
 import { badTicketPage, ICON_SVG, manifest, settingsPage, setupPage, ticketPage, whoPage } from "./pages.js";
 
@@ -49,7 +50,13 @@ const identity = createIdentity(loadJson<IdentityData>(IDENTITY_FILE, emptyIdent
   save: (data) => writeFileSync(IDENTITY_FILE, JSON.stringify(data, null, 2), { mode: 0o600 }),
 });
 const owner = identity.ensureOwner();
-const config = loadJson<{ publicUrl?: string }>(CONFIG_FILE, {});
+const config = loadJson<{ publicUrl?: string; turnIp?: string }>(CONFIG_FILE, {});
+
+// Camera relay (coturn): setup.sh writes the secret and the laptop's Tailscale
+// IP. Without them the app still works; only the camera call is off.
+const TURN_SECRET_FILE = path.join(DATA_DIR, "turn-secret");
+const turnSecret = existsSync(TURN_SECRET_FILE) ? readFileSync(TURN_SECRET_FILE, "utf8").trim() : "";
+const turnIp = process.env.TURN_IP ?? config.turnIp ?? "";
 
 /** The https address the phones use (from setup.sh, PUBLIC_URL, or the request). */
 function publicUrl(req?: IncomingMessage): string {
@@ -227,12 +234,17 @@ wss.on("connection", (ws, req) => {
 
   const reply = (m: ServerMessage) => ws.send(JSON.stringify(m));
   reply({ type: "hello", serverTime: Date.now(), you: me.id });
+  const sendTurn = () => {
+    if (turnSecret && turnIp) reply({ type: "turn", ...turnCredentials(turnSecret, me.id, turnIp) });
+  };
+  sendTurn();
   room.connect(me.id);
 
   ws.on("message", async (raw) => {
     const msg = parseClientMessage(String(raw));
     if (!msg) return;
     if (msg.type === "ping") return reply({ type: "pong", clientSentAt: msg.clientSentAt, serverTime: Date.now() });
+    if (msg.type === "turn-refresh") return sendTurn();
     if (msg.type === "log") {
       const parsed = parseClientLog(JSON.stringify(msg), Date.now());
       if (parsed.ok) await writeLog(parsed.entry);
@@ -249,6 +261,7 @@ wss.on("connection", (ws, req) => {
 server.listen(PORT, HOST, () => {
   console.log(`Our Cinema on http://${HOST}:${PORT}  (media from ${MEDIA_DIR})`);
   console.log(`Phone logs → ${LOG_FILE}`);
+  console.log(turnSecret && turnIp ? `Camera relay: turn:${turnIp}:3478` : "Camera relay: off (run ops/setup.sh to set it up)");
   const base = process.env.PUBLIC_URL ?? config.publicUrl;
   const yours = `/join/${encodeURIComponent(owner.token)}`;
   console.log(

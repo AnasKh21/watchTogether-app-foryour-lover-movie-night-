@@ -24,6 +24,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   switch (v.type) {
     case "beat":
     case "ready":
+    case "turn-refresh":
       return { type: v.type };
     case "ping":
       return num(v.clientSentAt, 0, Number.MAX_SAFE_INTEGER) ? { type: "ping", clientSentAt: v.clientSentAt } : null;
