@@ -7,8 +7,8 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, promises as fs } fr
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { WebSocketServer } from "ws";
-import type { ClientMessage, ServerMessage } from "../shared/protocol.js";
+import { WebSocketServer, type WebSocket } from "ws";
+import type { ServerMessage } from "../shared/protocol.js";
 import { readJson, readBody, safeJoin, sendFile, sendHtml, sendJson } from "./http-util.js";
 import {
   accessFor,
@@ -21,6 +21,8 @@ import {
   type Person,
 } from "./identity.js";
 import { MAX_LOG_BYTES, parseClientLog, type ClientLogEntry } from "./log.js";
+import { createRoom } from "./room/room.js";
+import { parseClientMessage } from "./room/messages.js";
 import { badTicketPage, ICON_SVG, manifest, settingsPage, setupPage, ticketPage, whoPage } from "./pages.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -203,21 +205,44 @@ const wss = new WebSocketServer({
   maxPayload: MAX_LOG_BYTES,
   verifyClient: ({ req }: { req: IncomingMessage }) => personFrom(req) !== null,
 });
-wss.on("connection", (ws) => {
-  const send = (m: ServerMessage) => ws.send(JSON.stringify(m));
-  send({ type: "hello", serverTime: Date.now() });
+// One room for the two of you. A person may have several sockets (Safari tab
+// + Home Screen app); they all get the room's messages.
+const sockets = new Map<string, Set<WebSocket>>();
+const room = createRoom({
+  now: Date.now,
+  people: () => identity.people().map((p) => ({ id: p.id, name: p.name })),
+  send: (personId, msg) => {
+    const data = JSON.stringify(msg);
+    for (const ws of sockets.get(personId) ?? []) if (ws.readyState === ws.OPEN) ws.send(data);
+  },
+});
+setInterval(() => room.tick(), 500).unref();
+
+wss.on("connection", (ws, req) => {
+  const me = personFrom(req);
+  if (!me) return ws.close();
+  const mine = sockets.get(me.id) ?? new Set<WebSocket>();
+  sockets.set(me.id, mine);
+  mine.add(ws);
+
+  const reply = (m: ServerMessage) => ws.send(JSON.stringify(m));
+  reply({ type: "hello", serverTime: Date.now(), you: me.id });
+  room.connect(me.id);
+
   ws.on("message", async (raw) => {
-    let msg: ClientMessage;
-    try {
-      msg = JSON.parse(String(raw)) as ClientMessage;
-    } catch {
-      return;
-    }
-    if (msg.type === "ping") send({ type: "pong", clientSentAt: msg.clientSentAt, serverTime: Date.now() });
-    else if (msg.type === "log") {
+    const msg = parseClientMessage(String(raw));
+    if (!msg) return;
+    if (msg.type === "ping") return reply({ type: "pong", clientSentAt: msg.clientSentAt, serverTime: Date.now() });
+    if (msg.type === "log") {
       const parsed = parseClientLog(JSON.stringify(msg), Date.now());
       if (parsed.ok) await writeLog(parsed.entry);
+      return;
     }
+    room.handle(me.id, msg);
+  });
+  ws.on("close", () => {
+    mine.delete(ws);
+    if (mine.size === 0) room.disconnect(me.id);
   });
 });
 
