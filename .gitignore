@@ -5,3 +5,4 @@ media/
 prepared/
 *.log
 .env
+.claude/worktrees/

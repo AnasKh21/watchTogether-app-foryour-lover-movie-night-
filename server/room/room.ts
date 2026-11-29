@@ -1,0 +1,291 @@
+// The room: one shared screening for the two of you. Pure state machine with
+// an injected clock and send(); the WebSocket layer only routes messages.
+//
+// Approved rules (design doc + eng review):
+//   start/resume = prepare at P → both ack with ≥ 3 s buffered → play at now + 800 ms
+//   no ack within 15 s → HOLD (ack-timeout), still plays when the ack arrives
+//   a phone that missed the scheduled start → re-prepare both
+//   drift: seek-only, ≥ 500 ms in 2 reports, 1 seek / 30 s (rules.ts)
+//   HOLD below 2 s buffered (3 s grace after our own seek), auto-resume at ≥ 5 s for both
+//   user pause → PAUSED, both mics open, resume only when both are ready
+//   mics are a per-person layer (R2): both may whisper, the film ducks while either does
+//   silent > 4 s → auto-pause "away"; away 30 min → the night ends
+
+import type { Anchor, ClientMessage, MicState, PersonView, RoomSnapshot, RoomState, ServerMessage } from "../../shared/protocol.js";
+import { canLeaveHold, createDriftState, decideDrift, shouldEnterHold, type DriftState } from "./rules.js";
+
+export const ACK_MIN_BUFFER_S = 3;
+export const PLAY_LEAD_MS = 800;
+export const ACK_TIMEOUT_MS = 15_000;
+export const AWAY_AFTER_MS = 4000;
+export const END_AFTER_AWAY_MS = 30 * 60_000;
+const DEFAULT_SEEK_LATENCY_MS = 300;
+
+export interface RoomDeps {
+  now: () => number;
+  people: () => { id: string; name: string }[];
+  send: (personId: string, msg: ServerMessage) => void;
+  newId?: () => string;
+}
+
+interface Member {
+  connected: boolean;
+  everConnected: boolean;
+  away: boolean;
+  lastSeenAt: number;
+  mic: MicState;
+  ready: boolean;
+  bufferedAheadS: number | null;
+  seekLatencyMs: number;
+  drift: DriftState;
+  lastSelfSeekAt: number | null;
+}
+
+export function createRoom(deps: RoomDeps) {
+  const { now, send } = deps;
+  const newId = deps.newId ?? (() => Math.random().toString(36).slice(2, 10));
+  const members = new Map<string, Member>();
+
+  let state: RoomState = "idle";
+  let filmId: string | null = null;
+  let anchor: Anchor = { positionS: 0, atServerTime: now(), playing: false };
+  let pause: RoomSnapshot["pause"] = null;
+  let hold: RoomSnapshot["hold"] = null;
+  let prepareId: string | null = null;
+  let preparingSince = 0;
+  let acks = new Set<string>();
+
+  function member(id: string): Member {
+    let m = members.get(id);
+    if (!m) {
+      m = {
+        connected: false,
+        everConnected: false,
+        away: false,
+        lastSeenAt: now(),
+        mic: "muted",
+        ready: false,
+        bufferedAheadS: null,
+        seekLatencyMs: DEFAULT_SEEK_LATENCY_MS,
+        drift: createDriftState(),
+        lastSelfSeekAt: null,
+      };
+      members.set(id, m);
+    }
+    return m;
+  }
+
+  /** People who are here right now: connected and not away. */
+  const present = () => deps.people().filter((p) => {
+    const m = members.get(p.id);
+    return m?.connected && !m.away;
+  });
+
+  const positionAt = (t: number) =>
+    anchor.playing ? anchor.positionS + Math.max(0, t - anchor.atServerTime) / 1000 : anchor.positionS;
+
+  function snapshot(): RoomSnapshot {
+    const people: PersonView[] = deps.people().map((p) => {
+      const m = member(p.id);
+      return { id: p.id, name: p.name, connected: m.connected, away: m.away, mic: m.mic, ready: m.ready };
+    });
+    return {
+      state,
+      filmId,
+      anchor: { ...anchor },
+      pause,
+      hold,
+      prepareId,
+      duck: people.some((p) => p.mic === "whispering"),
+      people,
+    };
+  }
+
+  function broadcast(msg: ServerMessage) {
+    for (const p of deps.people()) if (members.get(p.id)?.connected) send(p.id, msg);
+  }
+  const publish = () => broadcast({ type: "snapshot", room: snapshot(), serverTime: now() });
+
+  function freeze() {
+    anchor = { positionS: positionAt(now()), atServerTime: now(), playing: false };
+  }
+
+  function prepare(positionS: number) {
+    prepareId = newId();
+    acks = new Set();
+    preparingSince = now();
+    state = "preparing";
+    hold = null;
+    anchor = { positionS, atServerTime: now(), playing: false };
+    broadcast({ type: "prepare", prepareId, filmId: filmId!, positionS });
+    publish();
+  }
+
+  function play(positionS: number) {
+    const at = now() + PLAY_LEAD_MS;
+    anchor = { positionS, atServerTime: at, playing: true };
+    state = "playing";
+    hold = null;
+    pause = null;
+    for (const m of members.values()) {
+      m.mic = "muted";
+      m.ready = false;
+      m.drift = createDriftState();
+    }
+    broadcast({ type: "play", positionS, atServerTime: at });
+    publish();
+  }
+
+  function enterPause(by: string, reason: string) {
+    if (state === "playing") freeze();
+    state = "paused";
+    pause = { by, reason };
+    hold = null;
+    for (const m of members.values()) {
+      m.mic = "open";
+      m.ready = false;
+    }
+    publish();
+  }
+
+  function tryPlayFromAcks() {
+    const here = present();
+    if (here.length > 0 && here.every((p) => acks.has(p.id))) play(anchor.positionS);
+  }
+
+  function seen(id: string) {
+    const m = member(id);
+    m.lastSeenAt = now();
+    if (m.away) {
+      m.away = false;
+      publish();
+    }
+  }
+
+  function handle(id: string, msg: ClientMessage): void {
+    const m = member(id);
+    seen(id);
+
+    switch (msg.type) {
+      case "start":
+        filmId = msg.filmId;
+        pause = null;
+        prepare(msg.positionS ?? 0);
+        return;
+
+      case "ack":
+        if (msg.prepareId !== prepareId || (state !== "preparing" && state !== "hold")) return;
+        if (msg.bufferedAheadS < ACK_MIN_BUFFER_S) return;
+        acks.add(id);
+        tryPlayFromAcks();
+        return;
+
+      case "missed":
+        if (msg.prepareId !== prepareId || state !== "playing") return;
+        prepare(positionAt(now()));
+        return;
+
+      case "report": {
+        m.bufferedAheadS = msg.bufferedAheadS;
+        if (msg.seekLatencyMs !== undefined) m.seekLatencyMs = msg.seekLatencyMs;
+
+        if (state === "playing" && now() >= anchor.atServerTime) {
+          const expected = positionAt(now());
+          const d = decideDrift(m.drift, {
+            driftMs: (msg.positionS - expected) * 1000,
+            nowMs: now(),
+            expectedPositionS: expected,
+            seekLatencyMs: m.seekLatencyMs,
+          });
+          if (d.action === "seek") {
+            m.lastSelfSeekAt = now();
+            send(id, { type: "seek", toPositionS: d.toPositionS });
+          }
+          if (shouldEnterHold({ bufferedAheadS: msg.bufferedAheadS, nowMs: now(), lastSelfSeekAtMs: m.lastSelfSeekAt })) {
+            freeze();
+            state = "hold";
+            hold = { reason: "buffer" };
+            publish();
+          }
+          return;
+        }
+
+        if (state === "hold" && hold?.reason === "buffer") {
+          const buffers = present().map((p) => member(p.id).bufferedAheadS ?? 0);
+          if (canLeaveHold(buffers)) play(anchor.positionS);
+        }
+        return;
+      }
+
+      case "pause":
+        if (state === "playing" || state === "hold" || state === "preparing") enterPause(id, msg.reason?.slice(0, 60) ?? "");
+        return;
+
+      case "ready":
+        if (state !== "paused") return;
+        m.ready = true;
+        publish();
+        if (present().length > 0 && present().every((p) => member(p.id).ready)) prepare(anchor.positionS);
+        return;
+
+      case "mic":
+        if (state !== "playing" && state !== "hold" && state !== "preparing") return;
+        m.mic = msg.state;
+        publish();
+        return;
+
+      case "beat":
+      case "ping":
+      case "log":
+        return;
+    }
+  }
+
+  function tick(): void {
+    const t = now();
+
+    if (state === "preparing" && !hold && t - preparingSince >= ACK_TIMEOUT_MS) {
+      state = "hold";
+      hold = { reason: "ack-timeout" };
+      publish();
+    }
+
+    for (const p of deps.people()) {
+      const m = members.get(p.id);
+      if (!m?.everConnected || m.away) continue;
+      if (t - m.lastSeenAt > AWAY_AFTER_MS) {
+        m.away = true;
+        if (state === "playing" || state === "hold" || state === "preparing") enterPause(p.id, "away");
+        else publish();
+      }
+    }
+
+    if (state === "paused" && pause?.reason === "away") {
+      const gone = members.get(pause.by);
+      if (gone?.away && t - gone.lastSeenAt >= END_AFTER_AWAY_MS) {
+        state = "ended";
+        publish();
+      }
+    }
+  }
+
+  return {
+    connect(id: string) {
+      const m = member(id);
+      m.connected = true;
+      m.everConnected = true;
+      seen(id);
+      send(id, { type: "snapshot", room: snapshot(), serverTime: now() });
+      publish();
+    },
+    disconnect(id: string) {
+      member(id).connected = false;
+      publish();
+    },
+    handle,
+    tick,
+    snapshot,
+  };
+}
+
+export type Room = ReturnType<typeof createRoom>;
