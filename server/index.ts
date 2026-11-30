@@ -25,6 +25,9 @@ import {
 import { MAX_LOG_BYTES, parseClientLog, type ClientLogEntry } from "./log.js";
 import { createRoom } from "./room/room.js";
 import { turnCredentials } from "./rtc/turn.js";
+import { MAX_SIGNAL_MESSAGE_BYTES, parseSignalMessage, routeSignal } from "./rtc/signal.js";
+import { createLibrary } from "./library/library.js";
+import { bitrateCapBps } from "./prep/bitrate.js";
 import { parseClientMessage } from "./room/messages.js";
 import { badTicketPage, ICON_SVG, manifest, settingsPage, setupPage, ticketPage, whoPage } from "./pages.js";
 
@@ -51,13 +54,30 @@ const identity = createIdentity(loadJson<IdentityData>(IDENTITY_FILE, emptyIdent
   save: (data) => writeFileSync(IDENTITY_FILE, JSON.stringify(data, null, 2), { mode: 0o600 }),
 });
 const owner = identity.ensureOwner();
-const config = loadJson<{ publicUrl?: string; turnIp?: string }>(CONFIG_FILE, {});
+const config = loadJson<{ publicUrl?: string; turnIp?: string; uploadMbps?: number }>(CONFIG_FILE, {});
 
 // Camera relay (coturn): setup.sh writes the secret and the laptop's Tailscale
 // IP. Without them the app still works; only the camera call is off.
 const TURN_SECRET_FILE = path.join(DATA_DIR, "turn-secret");
 const turnSecret = existsSync(TURN_SECRET_FILE) ? readFileSync(TURN_SECRET_FILE, "utf8").trim() : "";
 const turnIp = process.env.TURN_IP ?? config.turnIp ?? "";
+
+// Film library: Jellyfin (catalogue, posters, subtitles) + our own prep (ffmpeg → HLS).
+// Upload speed sets the quality cap: put "uploadMbps" in data/config.json after a
+// speed test. Without it we assume 10 Mbps (cap 5.5 Mbps).
+const uploadMbps = Number(process.env.UPLOAD_MBPS ?? config.uploadMbps ?? 10);
+const library = createLibrary({
+  mediaDir: path.resolve(process.env.OC_MEDIA_DIR ?? MEDIA_DIR),
+  preparedDir: path.join(DATA_DIR, "prepared"),
+  filmsFile: path.join(DATA_DIR, "films.json"),
+  credentialsFile: path.join(DATA_DIR, "jellyfin.json"),
+  jellyfinUrl: process.env.JELLYFIN_URL ?? "http://10.77.77.10:8096",
+  capBps: () => bitrateCapBps(uploadMbps * 1_000_000),
+});
+library.connect().catch((err: Error) => console.error(`[library] Jellyfin not ready yet (retried on demand): ${err.message}`));
+const sweepRetention = () => library.sweepRetention().catch((err: unknown) => console.error("[library] retention sweep failed", err));
+setInterval(sweepRetention, 60 * 60_000).unref();
+void sweepRetention();
 
 /** The https address the phones use (from setup.sh, PUBLIC_URL, or the request). */
 function publicUrl(req?: IncomingMessage): string {
@@ -132,6 +152,7 @@ async function handlePublic(req: IncomingMessage, res: ServerResponse, url: URL)
 
 async function handlePerson(req: IncomingMessage, res: ServerResponse, url: URL, me: Person): Promise<void> {
   const p = url.pathname;
+  if (await library.handle(req, res, url)) return;
 
   if (p === "/setup") {
     return sendHtml(res, 200, setupPage(me, identity.partnerOf(me), identity.data().shareLink, joinUrl(me, req)));
@@ -211,7 +232,7 @@ const server = createServer(async (req, res) => {
 const wss = new WebSocketServer({
   server,
   path: "/ws",
-  maxPayload: MAX_LOG_BYTES,
+  maxPayload: Math.max(MAX_LOG_BYTES, MAX_SIGNAL_MESSAGE_BYTES),
   verifyClient: ({ req }: { req: IncomingMessage }) => personFrom(req) !== null,
 });
 // One room for the two of you. A person may have several sockets (Safari tab
@@ -243,7 +264,17 @@ wss.on("connection", (ws, req) => {
   room.connect(me.id);
 
   ws.on("message", async (raw) => {
-    const msg = parseClientMessage(String(raw));
+    const text = String(raw);
+    // Camera-call signalling goes straight to the other person's sockets.
+    const signal = parseSignalMessage(text);
+    if (signal) {
+      const to = routeSignal(me.id, identity.people());
+      if (!to) return;
+      const out = JSON.stringify({ type: "signal", from: me.id, data: signal } satisfies ServerMessage);
+      for (const peer of sockets.get(to) ?? []) if (peer.readyState === peer.OPEN) peer.send(out);
+      return;
+    }
+    const msg = parseClientMessage(text);
     if (!msg) return;
     if (msg.type === "ping") return reply({ type: "pong", clientSentAt: msg.clientSentAt, serverTime: Date.now() });
     if (msg.type === "turn-refresh") return sendTurn();

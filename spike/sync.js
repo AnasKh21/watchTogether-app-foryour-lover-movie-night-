@@ -35,17 +35,53 @@ const call = window.OurCall.createCall({
 // Any tap: iOS may need a gesture to start her sound or retry the camera.
 document.addEventListener("pointerdown", () => call.kick(), { capture: true, passive: true });
 
-// ---------- films: both screens build the same ids from the same list ----------
-fetch("/api/media").then((r) => r.json()).then((files) => {
-  files.forEach((f, i) => {
-    const id = `m${i}`;
-    sources[id] = "/media/" + f.split("/").map(encodeURIComponent).join("/");
+// ---------- films: the library (Jellyfin catalogue + our own prep) ----------
+// Both screens use the app's stable film ids, so "start" means the same film.
+let catalogue = [];
+const STATE_LABEL = { none: "not prepared", queued: "queued", preparing: "preparing", ready: "ready", failed: "prep failed" };
+
+async function loadFilms() {
+  try {
+    const r = await fetch("/api/films");
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    catalogue = await r.json();
+  } catch (e) {
+    $("filmStatus").textContent = "Film library not reachable yet (Jellyfin starting?). The Apple sample still works.";
+    return;
+  }
+  const keep = $("source").value;
+  $("source").querySelectorAll("option[data-lib]").forEach((o) => o.remove());
+  for (const f of catalogue) {
+    sources[f.id] = `/films/${f.id}/master.m3u8`;
     const o = document.createElement("option");
-    o.value = id;
-    o.textContent = f;
+    o.value = f.id;
+    o.dataset.lib = "1";
+    const pct = f.prepState === "preparing" && f.progress != null ? ` ${Math.round(f.progress * 100)}%` : "";
+    o.textContent = `${f.name}${f.year ? ` (${f.year})` : ""} · ${STATE_LABEL[f.prepState] || f.prepState}${pct}`;
     $("source").append(o);
-  });
-}).catch(() => {});
+  }
+  if (keep) $("source").value = keep;
+  updateStartButton();
+}
+
+function selectedFilm() { return catalogue.find((f) => f.id === $("source").value) || null; }
+
+function updateStartButton() {
+  const f = selectedFilm();
+  const btn = $("start");
+  if (!f) { btn.textContent = "Start for both"; btn.dataset.action = "start"; $("filmStatus").textContent = ""; return; }
+  if (f.prepState === "ready") { btn.textContent = "Start for both"; btn.dataset.action = "start"; $("filmStatus").textContent = "Ready to watch."; }
+  else if (f.prepState === "preparing" || f.prepState === "queued") {
+    btn.textContent = "Preparing…"; btn.dataset.action = "wait";
+    $("filmStatus").textContent = `Preparing for the iPhones${f.progress != null ? `: ${Math.round(f.progress * 100)}%` : "…"} You can start once it's ready.`;
+  } else {
+    btn.textContent = "Prepare this film"; btn.dataset.action = "prepare";
+    $("filmStatus").textContent = f.prepState === "failed" ? "Preparation failed last time. Try again; the laptop log says why." : "This film needs preparing once for iPhone (a few minutes).";
+  }
+}
+$("source").addEventListener("change", updateStartButton);
+loadFilms();
+setInterval(() => { if (catalogue.some((f) => f.prepState === "preparing" || f.prepState === "queued")) loadFilms(); }, 3000);
 
 // ---------- socket ----------
 function connect() {
@@ -205,8 +241,15 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // ---------- buttons ----------
-$("start").onclick = () => {
+$("start").onclick = async () => {
   film.muted = false; // the tap unlocks sound on iOS
+  const action = $("start").dataset.action || "start";
+  if (action === "wait") return;
+  if (action === "prepare") {
+    const r = await fetch(`/api/films/${$("source").value}/prepare`, { method: "POST" });
+    log("library", "prepare", { status: r.status });
+    return loadFilms();
+  }
   send({ type: "start", filmId: $("source").value, positionS: 0 });
 };
 $("pauseBtn").onclick = () => send({ type: "pause", reason: $("reason").value.trim() || undefined });
