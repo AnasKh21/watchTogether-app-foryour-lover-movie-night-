@@ -1244,6 +1244,21 @@ describe("practice duel", () => {
     noFilmSideEffects();
   });
 
+  it("a rematch never reuses a round seq, so a late answer from the last duel is ignored", () => {
+    toPractice();
+    const first = round().seq;
+    winQuickdraw(ME);
+    winQuickdraw(ME);
+    const last = snap(ME).duel!.history.at(-1)!.seq;
+    randoms = [0.9, 0.5];
+    practice(ME);
+    expect(round().seq).toBeGreaterThan(last);
+    expect(round().seq).not.toBe(first);
+    now = round().startsAt! + 1000;
+    tap(HER, 5, false, first);
+    expect(ropes(ME)).toHaveLength(0);
+  });
+
   it("rematch needs both here", () => {
     toPractice();
     winQuickdraw(ME);

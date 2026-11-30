@@ -169,6 +169,8 @@ export function createNight(deps: NightDeps) {
   let ticket: Ticket | null = null;
   let curtainUntil: number | null = null;
   let practice: Practice | null = null;
+  /** round seqs never repeat (rematches, new nights): a late answer can't land in a new round */
+  let roundSeq = 0;
 
   // ---------- people ----------
   const ids = () => deps.people().map((p) => p.id);
@@ -396,7 +398,7 @@ export function createNight(deps: NightDeps) {
     d.paused = null;
     const readyAt = now() + ROUND_LEAD_MS;
     const r: Round = {
-      seq: ++d.seq,
+      seq: (d.seq = ++roundSeq),
       no: d.no,
       game,
       readyAt,
