@@ -1,0 +1,164 @@
+import { describe, expect, it } from "vitest";
+import {
+  MAX_CANDIDATE_BYTES,
+  MAX_SDP_BYTES,
+  MAX_SIGNAL_MESSAGE_BYTES,
+  parseSignal,
+  parseSignalMessage,
+  routeSignal,
+} from "../../server/rtc/signal.js";
+
+const SDP = "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0 1\r\n";
+const CAND = "candidate:842163049 1 udp 41885439 100.101.102.103 51234 typ relay raddr 0.0.0.0 rport 0 generation 0";
+
+describe("parseSignal: descriptions", () => {
+  it.each(["offer", "answer"] as const)("accepts an %s", (type) => {
+    expect(parseSignal({ description: { type, sdp: SDP } })).toEqual({ description: { type, sdp: SDP } });
+  });
+
+  it("keeps only type and sdp", () => {
+    expect(parseSignal({ description: { type: "offer", sdp: SDP, extra: "x" } })).toEqual({
+      description: { type: "offer", sdp: SDP },
+    });
+  });
+
+  it("accepts an sdp of exactly 20 KiB and refuses one byte more", () => {
+    expect(parseSignal({ description: { type: "offer", sdp: "a".repeat(MAX_SDP_BYTES) } })).not.toBeNull();
+    expect(parseSignal({ description: { type: "offer", sdp: "a".repeat(MAX_SDP_BYTES + 1) } })).toBeNull();
+  });
+
+  it("measures the sdp in UTF-8 bytes, not characters", () => {
+    expect(parseSignal({ description: { type: "offer", sdp: "é".repeat(MAX_SDP_BYTES / 2) } })).not.toBeNull();
+    expect(parseSignal({ description: { type: "offer", sdp: "é".repeat(MAX_SDP_BYTES / 2 + 1) } })).toBeNull();
+  });
+
+  it.each([
+    ["pranswer", { type: "pranswer", sdp: SDP }],
+    ["rollback", { type: "rollback", sdp: "" }],
+    ["missing type", { sdp: SDP }],
+    ["missing sdp", { type: "offer" }],
+    ["empty sdp", { type: "offer", sdp: "" }],
+    ["numeric sdp", { type: "answer", sdp: 42 }],
+    ["sdp array", { type: "answer", sdp: [SDP] }],
+    ["a string", "offer"],
+    ["null", null],
+    ["an array", [{ type: "offer", sdp: SDP }]],
+  ])("refuses a description with %s", (_label, description) => {
+    expect(parseSignal({ description })).toBeNull();
+  });
+});
+
+describe("parseSignal: candidates", () => {
+  it("accepts a relay candidate with mid and line index", () => {
+    const candidate = { candidate: CAND, sdpMid: "0", sdpMLineIndex: 0 };
+    expect(parseSignal({ candidate })).toEqual({ candidate });
+  });
+
+  it("accepts null mid or null index (but one must be set)", () => {
+    expect(parseSignal({ candidate: { candidate: CAND, sdpMid: null, sdpMLineIndex: 1 } })).not.toBeNull();
+    expect(parseSignal({ candidate: { candidate: CAND, sdpMid: "1", sdpMLineIndex: null } })).not.toBeNull();
+    expect(parseSignal({ candidate: { candidate: CAND, sdpMid: null, sdpMLineIndex: null } })).toBeNull();
+  });
+
+  it("accepts the empty end-of-candidates marker", () => {
+    expect(parseSignal({ candidate: { candidate: "", sdpMid: null, sdpMLineIndex: null } })).not.toBeNull();
+    expect(parseSignal({ candidate: { candidate: "", sdpMid: "0", sdpMLineIndex: 0 } })).not.toBeNull();
+  });
+
+  it("drops extra fields such as usernameFragment", () => {
+    expect(parseSignal({ candidate: { candidate: CAND, sdpMid: "0", sdpMLineIndex: 0, usernameFragment: "abcd" } })).toEqual({
+      candidate: { candidate: CAND, sdpMid: "0", sdpMLineIndex: 0 },
+    });
+  });
+
+  it("accepts a candidate of exactly 1 KiB and refuses one byte more", () => {
+    const at = (n: number) => ({ candidate: { candidate: "c".repeat(n), sdpMid: "0", sdpMLineIndex: 0 } });
+    expect(parseSignal(at(MAX_CANDIDATE_BYTES))).not.toBeNull();
+    expect(parseSignal(at(MAX_CANDIDATE_BYTES + 1))).toBeNull();
+  });
+
+  it.each([
+    ["no candidate string", { sdpMid: "0", sdpMLineIndex: 0 }],
+    ["numeric candidate", { candidate: 5, sdpMid: "0", sdpMLineIndex: 0 }],
+    ["missing sdpMid", { candidate: CAND, sdpMLineIndex: 0 }],
+    ["missing sdpMLineIndex", { candidate: CAND, sdpMid: "0" }],
+    ["numeric sdpMid", { candidate: CAND, sdpMid: 0, sdpMLineIndex: 0 }],
+    ["huge sdpMid", { candidate: CAND, sdpMid: "m".repeat(65), sdpMLineIndex: 0 }],
+    ["string sdpMLineIndex", { candidate: CAND, sdpMid: "0", sdpMLineIndex: "0" }],
+    ["negative sdpMLineIndex", { candidate: CAND, sdpMid: "0", sdpMLineIndex: -1 }],
+    ["fractional sdpMLineIndex", { candidate: CAND, sdpMid: "0", sdpMLineIndex: 0.5 }],
+    ["NaN sdpMLineIndex", { candidate: CAND, sdpMid: "0", sdpMLineIndex: Number.NaN }],
+    ["huge sdpMLineIndex", { candidate: CAND, sdpMid: "0", sdpMLineIndex: 1e9 }],
+    ["a bare string", CAND],
+    ["null", null],
+  ])("refuses a candidate with %s", (_label, candidate) => {
+    expect(parseSignal({ candidate })).toBeNull();
+  });
+});
+
+describe("parseSignal: envelope", () => {
+  it.each([
+    ["undefined", undefined],
+    ["null", null],
+    ["a string", "offer"],
+    ["a number", 7],
+    ["an array", [{ description: { type: "offer", sdp: SDP } }]],
+    ["an empty object", {}],
+    ["an unknown key", { bye: true }],
+    ["both description and candidate", { description: { type: "offer", sdp: SDP }, candidate: { candidate: CAND, sdpMid: "0", sdpMLineIndex: 0 } }],
+    ["a flat RTCSessionDescription", { type: "offer", sdp: SDP }],
+  ])("refuses %s", (_label, value) => {
+    expect(parseSignal(value)).toBeNull();
+  });
+});
+
+describe("parseSignalMessage", () => {
+  const offer = { description: { type: "offer", sdp: SDP } };
+
+  it("reads a signal frame", () => {
+    expect(parseSignalMessage(JSON.stringify({ type: "signal", data: offer }))).toEqual(offer);
+  });
+
+  it("returns null for other message types so they fall through", () => {
+    expect(parseSignalMessage(JSON.stringify({ type: "ping", clientSentAt: 1 }))).toBeNull();
+    expect(parseSignalMessage(JSON.stringify({ type: "turn-refresh" }))).toBeNull();
+  });
+
+  it("refuses broken JSON, missing or bad data, and oversize frames", () => {
+    expect(parseSignalMessage("{")).toBeNull();
+    expect(parseSignalMessage(JSON.stringify({ type: "signal" }))).toBeNull();
+    expect(parseSignalMessage(JSON.stringify({ type: "signal", data: { description: { type: "nope", sdp: SDP } } }))).toBeNull();
+    const padded = JSON.stringify({ type: "signal", data: offer, pad: "x".repeat(MAX_SIGNAL_MESSAGE_BYTES) });
+    expect(parseSignalMessage(padded)).toBeNull();
+  });
+
+  it("fits a maximum-size SDP full of escaped line breaks", () => {
+    const sdp = "a=x\r\n".repeat(Math.floor(MAX_SDP_BYTES / 5));
+    const raw = JSON.stringify({ type: "signal", data: { description: { type: "offer", sdp } } });
+    expect(Buffer.byteLength(raw)).toBeLessThanOrEqual(MAX_SIGNAL_MESSAGE_BYTES);
+    expect(parseSignalMessage(raw)).not.toBeNull();
+  });
+});
+
+describe("routeSignal", () => {
+  const two = [{ id: "own" }, { id: "her" }];
+
+  it("routes to the other person, both ways", () => {
+    expect(routeSignal("own", two)).toBe("her");
+    expect(routeSignal("her", two)).toBe("own");
+  });
+
+  it("refuses an unknown sender", () => {
+    expect(routeSignal("stranger", two)).toBeNull();
+    expect(routeSignal("", two)).toBeNull();
+  });
+
+  it("refuses when there is nobody else yet", () => {
+    expect(routeSignal("own", [{ id: "own" }])).toBeNull();
+    expect(routeSignal("own", [])).toBeNull();
+  });
+
+  it("refuses a crowd: the call is exactly two people", () => {
+    expect(routeSignal("own", [...two, { id: "third" }])).toBeNull();
+  });
+});
