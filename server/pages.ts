@@ -25,7 +25,13 @@ ${head}
 </head><body><main class="narrow">${body}</main></body></html>`;
 }
 
-export function ticketPage(person: Person, partner: Person | null): string {
+/** Only same-app paths like "/sync.html": never another site. */
+export function safeNext(next: string | null | undefined): string {
+  return next && /^\/[A-Za-z0-9_.\/-]*$/.test(next) && !next.startsWith("//") ? next : "/";
+}
+
+export function ticketPage(person: Person, partner: Person | null, next: string | null = "/"): string {
+  const to = esc(safeNext(next));
   const from = partner ? ` from ${esc(partner.name)}` : "";
   return layout(
     "Your ticket · Our Cinema",
@@ -41,11 +47,11 @@ export function ticketPage(person: Person, partner: Person | null): string {
     <li>Scroll down and tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
     <li>From now on, open <strong>Our Cinema</strong> from your Home Screen.</li>
   </ol>
-  <a class="button" href="/">I've done it, continue</a>
+  <a class="button" href="${to}">I've done it, continue</a>
 </section>
 <script>
   // Opened from the Home Screen: this launch just bound the app to you.
-  if (navigator.standalone === true || matchMedia("(display-mode: standalone)").matches) location.replace("/");
+  if (navigator.standalone === true || matchMedia("(display-mode: standalone)").matches) location.replace("${to}");
 </script>`,
     `<link rel="manifest" href="/manifest/${encodeURIComponent(person.token)}.webmanifest">`,
   );

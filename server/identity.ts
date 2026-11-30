@@ -177,6 +177,23 @@ export function accessFor(pathname: string): Access {
   return "person";
 }
 
+export const TOKEN_COOKIE_MAX_AGE_S = 400 * 24 * 3600;
+
+/**
+ * True over HTTPS (the Tailscale address, or an https forwarded protocol).
+ * The PC test link is plain http://localhost, where browsers drop Secure
+ * cookies, so the ticket wouldn't stick there.
+ */
+export function isSecureRequest(host: string | undefined, forwardedProto: string | undefined): boolean {
+  if (forwardedProto?.split(",")[0]?.trim().toLowerCase() === "https") return true;
+  const h = (host ?? "").toLowerCase().replace(/:\d+$/, "");
+  return !(h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h === "");
+}
+
+export function tokenCookie(token: string, secure: boolean): string {
+  return `${TOKEN_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${TOKEN_COOKIE_MAX_AGE_S}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
+}
+
 export function parseCookies(header: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   if (!header) return out;
