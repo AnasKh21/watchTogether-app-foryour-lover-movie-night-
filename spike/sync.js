@@ -44,7 +44,8 @@ async function loadFilms() {
   try {
     const r = await fetch("/api/films");
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    catalogue = await r.json();
+    const body = await r.json();
+    catalogue = Array.isArray(body) ? body : body.films || [];
   } catch (e) {
     $("filmStatus").textContent = "Film library not reachable yet (Jellyfin starting?). The Apple sample still works.";
     return;
