@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Our Cinema · night test</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Familjen+Grotesk:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+<style>
+  /* Test bench for the night (server/night/night.ts). Plain on purpose: the
+     real screens come later through the design workflow. */
+  main { max-width: 34rem; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 24px); }
+  .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .bar h1 { margin: 0; font: 400 1.4rem var(--display); }
+  .people { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .people .chip[data-here] .dot { background: var(--ok); }
+  section[data-step] { display: none; }
+  section[data-step].on { display: block; }
+  .big { width: 100%; font: 400 1.5rem var(--display); padding: .9em; border-radius: 18px; }
+  .primary { background: var(--tungsten); color: #2a1a07; border-color: var(--tungsten); }
+  .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .row3 button { padding: .9em .2em; font-size: 1.05rem; }
+  .poster { width: 100%; max-width: 15rem; aspect-ratio: 2 / 3; object-fit: cover; display: block; margin: 0 auto 10px; border-radius: 12px; background: var(--ink-2); }
+  .card-title { text-align: center; font: 400 1.3rem var(--display); margin: 0 0 12px; }
+  .list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+  .list button { width: 100%; text-align: left; border-radius: 12px; }
+  .list button[aria-pressed="true"] { background: rgba(243,180,92,.15); }
+  .score { display: flex; justify-content: space-around; font: 400 1.2rem var(--display); margin: 8px 0; }
+  #flash {
+    width: 100%; height: 42vh; min-height: 220px; border-radius: 24px; font: 400 2rem var(--display);
+    background: #2a1416; border-color: #4a2226; color: var(--muted); touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  }
+  #flash[data-phase="flash"] { background: var(--tungsten); color: #2a1a07; border-color: #fff; }
+  #flash[data-phase="early"] { background: var(--bad); color: #fff; }
+  .rope { position: relative; height: 28px; border-radius: 14px; background: linear-gradient(90deg, rgba(242,142,164,.35), rgba(243,180,92,.35)); margin: 12px 0; overflow: hidden; }
+  .rope i { position: absolute; top: 0; bottom: 0; width: 6px; margin-left: -3px; background: #fff; left: 50%; transition: left .2s ease; }
+  .rope-labels { display: flex; justify-content: space-between; font-size: .85rem; color: var(--muted); }
+  #tapArea {
+    width: 100%; height: 38vh; min-height: 200px; border-radius: 24px; font: 400 2rem var(--display);
+    background: rgba(242,142,164,.18); border-color: var(--rose); touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  }
+  #tapArea:disabled { opacity: .5; }
+  .progress { height: 10px; border-radius: 5px; background: var(--ink-2); overflow: hidden; margin: 8px 0; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .4s ease; }
+  .popcorn { font: 400 1.4rem var(--display); text-align: center; margin: 12px 0; }
+  .hint { color: var(--muted); }
+  #log { white-space: pre-wrap; font-size: .75rem; color: var(--muted); max-height: 9rem; overflow: auto; }
+</style>
+</head>
+<body>
+<main>
+  <div class="bar">
+    <h1>Tonight</h1>
+    <span class="chip" id="conn"><i class="dot"></i><span>connecting…</span></span>
+  </div>
+  <div class="people" id="people"></div>
+  <div class="bar">
+    <span id="subscribeSlot"></span>
+    <button id="leave" type="button" class="ghost" hidden>Leave</button>
+  </div>
+
+  <!-- idle -->
+  <section data-step="idle" class="card stack">
+    <p>Nothing planned yet.</p>
+    <button id="letsWatch" type="button" class="big primary">Let's watch 🍿</button>
+  </section>
+
+  <!-- lobby -->
+  <section data-step="lobby" class="card stack">
+    <h2 id="lobbyTitle">Lobby</h2>
+    <p id="lobbyText" class="hint"></p>
+    <button id="ringAgain" type="button" class="ghost">Ring again</button>
+  </section>
+
+  <!-- choosing: Film Match -->
+  <section data-step="choosing" class="card">
+    <p id="swipeProgress" class="hint"></p>
+    <div id="swipeCard">
+      <img id="poster" class="poster" alt="">
+      <p id="cardTitle" class="card-title"></p>
+      <div class="row3">
+        <button type="button" data-vote="no">No</button>
+        <button type="button" data-vote="yes">Yes</button>
+        <button type="button" data-vote="cuddle">Cuddle 💞</button>
+      </div>
+    </div>
+    <p id="swipeWaiting" class="hint" hidden></p>
+    <p><button id="doneBtn" type="button" class="ghost">Done (the rest are no)</button></p>
+    <p id="deckError" class="hint"></p>
+  </section>
+
+  <!-- nominating -->
+  <section data-step="nominating" class="card">
+    <h2 id="nomTitle"></h2>
+    <p id="nomText" class="hint"></p>
+    <ul id="pool" class="list"></ul>
+  </section>
+
+  <!-- duel -->
+  <section data-step="duel" class="card">
+    <h2 id="duelTitle">Duel</h2>
+    <div class="score" id="score"></div>
+    <p id="duelText" class="hint"></p>
+    <div id="quickdraw" hidden>
+      <button id="flash" type="button" data-phase="wait">Wait for it…</button>
+    </div>
+    <div id="tug" hidden>
+      <div class="rope-labels"><span id="ropeMe">you 0</span><span id="ropeThem">them 0</span></div>
+      <div class="rope"><i id="ropeKnot"></i></div>
+      <button id="tapArea" type="button" disabled>Tap tap tap ♥</button>
+    </div>
+    <p id="lastRound" class="hint"></p>
+  </section>
+
+  <!-- ticket / curtain -->
+  <section data-step="ticket" class="card">
+    <p id="choiceLine" class="popcorn"></p>
+    <img id="ticketPoster" class="poster" alt="">
+    <p id="ticketTitle" class="card-title"></p>
+    <div class="progress"><i id="prepBar"></i></div>
+    <p id="prepText" class="hint"></p>
+  </section>
+  <section data-step="curtain" class="card">
+    <p class="popcorn">🎬 Curtain up…</p>
+    <p class="hint">Taking you both to the screen.</p>
+  </section>
+  <section data-step="screening" class="card">
+    <p>The film is on. <a href="/sync.html">Go to the screen</a></p>
+  </section>
+
+  <details class="card"><summary>Debug</summary><div id="log"></div></details>
+</main>
+<script src="/notify.js"></script>
+<script src="/night.js"></script>
+</body>
+</html>
