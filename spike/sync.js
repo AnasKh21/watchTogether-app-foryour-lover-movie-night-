@@ -19,6 +19,22 @@ const serverNow = () => Date.now() + offsetMs;
 const send = (m) => ws && ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m));
 const log = (check, event, data) => send({ type: "log", check, event, data });
 
+// ---------- the two faces (spike/call.js) ----------
+const call = window.OurCall.createCall({
+  send,
+  log,
+  serverNow,
+  localVideo: $("myFace"),
+  remoteVideo: $("theirFace"),
+  onStatus: (s) => {
+    $("theirBox").toggleAttribute("data-live", s.live);
+    $("myBox").dataset.camera = s.camera;
+    $("myBox").dataset.mic = s.mic;
+  },
+});
+// Any tap: iOS may need a gesture to start her sound or retry the camera.
+document.addEventListener("pointerdown", () => call.kick(), { capture: true, passive: true });
+
 // ---------- films: both screens build the same ids from the same list ----------
 fetch("/api/media").then((r) => r.json()).then((files) => {
   files.forEach((f, i) => {
@@ -38,8 +54,9 @@ function connect() {
   ws.onopen = () => {
     setConn("on", "connected");
     for (let i = 0; i < 5; i++) setTimeout(() => send({ type: "ping", clientSentAt: Date.now() }), i * 250);
+    call.onSocketOpen();
   };
-  ws.onclose = () => { setConn("off", "offline, retrying"); setTimeout(connect, 1500); };
+  ws.onclose = () => { setConn("off", "offline, retrying"); call.onSocketClose(); setTimeout(connect, 1500); };
   ws.onmessage = (ev) => onMessage(JSON.parse(ev.data));
 }
 function setConn(cls, text) { $("conn").className = "chip " + cls; $("conn").lastElementChild.textContent = text; }
@@ -57,6 +74,8 @@ function onMessage(msg) {
     case "prepare": onPrepare(msg); break;
     case "play": onPlay(msg); break;
     case "seek": onSeek(msg.toPositionS); break;
+    case "turn": call.onTurn(msg); break;
+    case "signal": call.onSignal(msg); break;
   }
 }
 
@@ -135,6 +154,13 @@ function onSnapshot(r) {
   }
   film.muted = r.duck && !(mePerson && mePerson.mic === "whispering") ? true : false;
 
+  // Faces: big while paused, small in the corner while the film plays.
+  call.onSnapshot(r, me);
+  $("theatre").classList.toggle("faces-big", r.state === "paused");
+  $("theirBox").toggleAttribute("data-speaking", !!other && other.mic !== "muted");
+  $("theirName").textContent = other ? other.name : "";
+  $("theirLens").dataset.initial = other && other.name ? other.name.trim().charAt(0).toUpperCase() : "?";
+
   const label = {
     idle: "Waiting to start",
     preparing: "Getting ready…",
@@ -170,9 +196,12 @@ setInterval(() => {
   $("sync").textContent = `Position ${film.currentTime.toFixed(2)} s · expected ${expected.toFixed(2)} s · drift ${Math.round((film.currentTime - expected) * 1000)} ms · buffer ${bufferedAhead().toFixed(1)} s · clock offset ${Math.round(offsetMs)} ms`;
 }, 5000);
 
-// When the page comes back, the socket reconnects and the snapshot restores state.
+// When the page comes back, the socket reconnects and the snapshot restores
+// state; the call re-acquires a dead camera and restarts ICE.
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && ws && ws.readyState !== WebSocket.OPEN) { try { ws.close(); } catch {} }
+  if (document.visibilityState !== "visible") return;
+  if (ws && ws.readyState !== WebSocket.OPEN) { try { ws.close(); } catch {} }
+  call.onVisible();
 });
 
 // ---------- buttons ----------

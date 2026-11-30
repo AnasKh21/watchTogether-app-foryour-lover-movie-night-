@@ -9,6 +9,79 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Familjen+Grotesk:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="/style.css">
+<style>
+  /* ---------- the two faces (camera call) ----------
+     Playing: her face is a small tungsten-lit porthole up in the corner, yours
+     a smaller one tucked against it. Paused: the film dims behind a veil and
+     both faces swell to the middle, side by side, names under them. */
+  #theatre {
+    container-type: size;
+    --their: clamp(60px, 14cqw, 136px);
+    --mine: calc(var(--their) * .46);
+    --big: min(36cqw, 60cqh);
+    --gap: 10px;
+    --top: calc(env(safe-area-inset-top, 0px) + 56px);
+    --edge: calc(env(safe-area-inset-right, 0px) + 16px);
+    --ease: cubic-bezier(.2, .9, .25, 1);
+  }
+  .veil {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    background:
+      radial-gradient(ellipse at 50% 55%, rgba(243,180,92,.10), transparent 60%),
+      repeating-radial-gradient(circle at 30% 40%, rgba(255,255,255,.018) 0 1px, transparent 1px 3px),
+      rgba(6,10,12,.78);
+    transition: opacity .7s ease;
+  }
+  .face { position: absolute; margin: 0; z-index: 1; transition: width .7s var(--ease), top .7s var(--ease), right .7s var(--ease); }
+  .face .lens {
+    position: relative; width: 100%; aspect-ratio: 1; border-radius: 50%; overflow: hidden;
+    background: radial-gradient(circle at 35% 30%, #2a3a44, #0e171c 70%);
+    transition: box-shadow .5s ease;
+  }
+  .face video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s ease; }
+  .face .lens::before {
+    content: attr(data-initial); position: absolute; inset: 0; display: grid; place-items: center;
+    font: 400 calc(var(--their) * .42) var(--display); color: rgba(243,180,92,.55);
+  }
+  .face figcaption {
+    position: absolute; left: 50%; top: 100%; translate: -50% 0; margin-top: .5em; white-space: nowrap;
+    font: 400 clamp(1rem, 3.4cqw, 1.6rem) var(--display); color: var(--text); opacity: 0; transition: opacity .4s ease;
+    text-shadow: 0 2px 10px #000;
+  }
+
+  .face.theirs { top: var(--top); right: var(--edge); width: var(--their); }
+  .face.theirs .lens { box-shadow: 0 0 0 2px var(--tungsten), 0 0 26px rgba(243,180,92,.32); }
+  .face.theirs:not([data-live]) .lens { animation: waiting 2.8s ease-in-out infinite; }
+  .face.theirs[data-live] video { opacity: 1; }
+  .face.theirs[data-speaking] .lens { box-shadow: 0 0 0 3px var(--rose), 0 0 34px rgba(242,142,164,.55); }
+
+  .face.mine {
+    width: var(--mine); transition-delay: 70ms;
+    top: calc(var(--top) + var(--their) - var(--mine) * .55);
+    right: calc(var(--edge) + var(--their) - var(--mine) * .45);
+  }
+  .face.mine .lens { box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px rgba(233,228,220,.5); }
+  .face.mine .lens::before { font-size: calc(var(--mine) * .4); }
+  .face.mine video { transform: scaleX(-1); }
+  .face.mine[data-camera="live"] video { opacity: 1; }
+  .face.mine[data-mic="on"] .lens { box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--rose); animation: onair 1.6s ease-in-out infinite; }
+
+  #theatre .topbar, #theatre .controls { z-index: 2; }
+  #theatre.faces-big .veil { opacity: 1; }
+  #theatre.faces-big .face.theirs { width: var(--big); top: calc(50% - var(--big) / 2 - 1.2em); right: calc(50% + var(--gap)); }
+  #theatre.faces-big .face.mine { width: var(--big); top: calc(50% - var(--big) / 2 - 1.2em); right: calc(50% - var(--gap) - var(--big)); }
+  #theatre.faces-big .face figcaption { opacity: 1; transition-delay: .45s; }
+  #theatre.faces-big .face.theirs .lens::before { font-size: calc(var(--big) * .4); }
+  #theatre.faces-big .face.mine .lens::before { font-size: calc(var(--big) * .4); }
+  #theatre.faces-big #subs { opacity: 0; }
+
+  @keyframes waiting { 50% { box-shadow: 0 0 0 2px rgba(243,180,92,.35), 0 0 10px rgba(243,180,92,.12); } }
+  @keyframes onair { 50% { box-shadow: 0 0 0 2px var(--ink), 0 0 0 6px rgba(242,142,164,.45); } }
+  @media (prefers-reduced-motion: reduce) {
+    .face, .face .lens, .face video, .face figcaption, .veil { transition: none; }
+    .face .lens { animation: none !important; }
+  }
+</style>
 </head>
 <body>
   <!-- Test bench for the room engine: two screens, one film, one shared state.
@@ -16,6 +89,15 @@
   <section id="theatre" aria-label="Theatre">
     <video id="film" playsinline webkit-playsinline preload="auto"></video>
     <div id="subs" aria-live="polite"></div>
+    <div class="veil" aria-hidden="true"></div>
+    <figure class="face theirs" id="theirBox" aria-label="Their face">
+      <div class="lens" id="theirLens" data-initial="?"><video id="theirFace" playsinline webkit-playsinline autoplay></video></div>
+      <figcaption id="theirName"></figcaption>
+    </figure>
+    <figure class="face mine" id="myBox" aria-label="Your face">
+      <div class="lens" data-initial="you"><video id="myFace" playsinline webkit-playsinline autoplay muted></video></div>
+      <figcaption>you</figcaption>
+    </figure>
     <div class="topbar">
       <span class="title" id="state">Our Cinema · sync test</span>
       <span class="chip" id="conn"><i class="dot"></i><span>connecting…</span></span>
@@ -48,6 +130,7 @@
     </section>
     <p><a href="/">Back to the iPhone spike</a> · <a href="/settings">Settings</a></p>
   </main>
+  <script src="/call.js"></script>
   <script src="/sync.js"></script>
 </body>
 </html>
