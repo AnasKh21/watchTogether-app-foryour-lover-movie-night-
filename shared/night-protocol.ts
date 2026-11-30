@@ -4,6 +4,11 @@
 //   idle → lobby (someone called) → choosing (Film Match deck) →
 //   nominating (0 or 2+ matches) → duel (different nominees) →
 //   ticket (prep) → curtain → screening (the room takes over)
+//
+// Practice duel: from idle or the lobby, with both on the night page, either
+// may start a duel with no films at stake (state "duel", practice: true). It
+// ends on a result shown for a few seconds, then the night goes back to where
+// it came from.
 
 export type NightState = "idle" | "lobby" | "choosing" | "nominating" | "duel" | "ticket" | "curtain" | "screening";
 export type SwipeVote = "no" | "yes" | "cuddle";
@@ -100,6 +105,15 @@ export interface DuelView {
   history: RoundOutcome[];
 }
 
+/** A finished practice duel: shown until backAt, then the night returns. */
+export interface PracticeResult {
+  winner: string;
+  /** the loser makes the popcorn (just for fun) */
+  popcorn: string | null;
+  /** server time the night goes back to where it came from */
+  backAt: number;
+}
+
 export interface TicketView {
   filmId: string;
   film: NightFilm | null;
@@ -130,6 +144,10 @@ export interface NightSnapshot {
     /** everyone's nominee, once both have nominated */
     revealed: Record<string, string> | null;
   } | null;
+  /** a practice duel (no films: duel.nominees is empty, no ticket after) */
+  practice: boolean;
+  /** the practice duel is over: its result, until backAt */
+  practiceResult: PracticeResult | null;
   duel: DuelView | null;
   choice: NightChoice | null;
   ticket: TicketView | null;
@@ -148,6 +166,10 @@ export type NightClientMessage =
   /** stop swiping: unswiped cards count as no, for both */
   | { type: "night-done" }
   | { type: "night-nominate"; filmId: string }
+  /** play a practice duel (idle or lobby, both here), or a rematch once it's over */
+  | { type: "night-practice" }
+  /** stop a practice duel: back to where it came from (night-leave does the same) */
+  | { type: "night-practice-stop" }
   /** quickdraw: reaction measured on the phone from its own flash, or a tap before it */
   | { type: "night-draw"; seq: number; reactionMs: number }
   | { type: "night-draw"; seq: number; falseStart: true }

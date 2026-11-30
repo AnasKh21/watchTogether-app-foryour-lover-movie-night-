@@ -208,6 +208,8 @@ export function createNight(deps: NightDeps) {
         done: [...nominations.keys()],
         revealed: both ? Object.fromEntries(nominations) : null,
       },
+      practice: false,
+      practiceResult: null,
       duel: duelView(),
       choice: choice && { ...choice },
       ticket: ticket && { ...ticket, film: deck?.find((f) => f.id === ticket!.filmId) ?? null },

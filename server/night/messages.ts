@@ -30,6 +30,8 @@ export function parseNightMessage(raw: string): NightClientMessage | null {
     case "night-call":
     case "night-leave":
     case "night-done":
+    case "night-practice":
+    case "night-practice-stop":
       return { type: v.type };
     case "night-vote":
       return id(v.filmId) && (v.vote === "no" || v.vote === "yes" || v.vote === "cuddle")
