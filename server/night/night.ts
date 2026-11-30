@@ -16,6 +16,10 @@
 //   ticket: prepare the film, report progress; ready + both here → curtain
 //   curtain (5 s, committed: the phones move to the sync page) → startScreening
 //   leave by either at any point before screening → idle
+//   practice duel: from idle or the lobby with both on the night page, either
+//     may play the duel with no films at stake; same rules, no ticket. The
+//     result shows for a few seconds (rematch possible), then the night goes
+//     back to where it came from; leave/stop does that at any time
 //
 // Chosen here (documented and tested):
 //   - presence = at least one socket that sent night-join; the sync page's
@@ -42,6 +46,7 @@ import type {
   NightServerMessage,
   NightSnapshot,
   NightState,
+  PracticeResult,
   PrepState,
   RoundOutcome,
   RoundReason,
@@ -65,6 +70,7 @@ export const TUG_FINAL_GRACE_MS = 2000;
 export const DUEL_FORFEIT_MS = 2 * 60_000;
 export const CURTAIN_MS = 5000;
 export const ABANDON_AFTER_MS = 30 * 60_000;
+export const PRACTICE_RESULT_MS = 8000;
 
 export interface Notification {
   title: string;
@@ -126,6 +132,14 @@ interface Duel {
   history: RoundOutcome[];
 }
 
+/** A practice duel and where the night was when it started. */
+interface Practice {
+  from: "idle" | "lobby";
+  nightId: string | null;
+  calledBy: string | null;
+  result: PracticeResult | null;
+}
+
 interface Ticket {
   filmId: string;
   prepState: PrepState | "unknown";
@@ -154,6 +168,7 @@ export function createNight(deps: NightDeps) {
   let choice: NightChoice | null = null;
   let ticket: Ticket | null = null;
   let curtainUntil: number | null = null;
+  let practice: Practice | null = null;
 
   // ---------- people ----------
   const ids = () => deps.people().map((p) => p.id);
@@ -208,8 +223,8 @@ export function createNight(deps: NightDeps) {
         done: [...nominations.keys()],
         revealed: both ? Object.fromEntries(nominations) : null,
       },
-      practice: false,
-      practiceResult: null,
+      practice: practice !== null,
+      practiceResult: practice?.result ? { ...practice.result } : null,
       duel: duelView(),
       choice: choice && { ...choice },
       ticket: ticket && { ...ticket, film: deck?.find((f) => f.id === ticket!.filmId) ?? null },
@@ -235,6 +250,7 @@ export function createNight(deps: NightDeps) {
     choice = null;
     ticket = null;
     curtainUntil = null;
+    practice = null;
   }
 
   function ring(by: string) {
@@ -423,6 +439,7 @@ export function createNight(deps: NightDeps) {
   }
 
   function winDuel(winner: string) {
+    if (practice) return finishPractice(winner);
     choose({ filmId: duel!.nominees[winner]!, how: "duel", winner, popcorn: partnerOf(winner) });
   }
 
@@ -505,6 +522,39 @@ export function createNight(deps: NightDeps) {
     if (needed) pauseRound();
   }
 
+  // ---------- practice duel ----------
+  /** Start a practice duel (idle/lobby, both here), or a rematch once one is over. */
+  function startPractice(): boolean {
+    if (!bothPresent()) return false;
+    if (practice) {
+      if (!practice.result) return false; // already playing
+      practice.result = null;
+    } else {
+      if (state !== "idle" && state !== "lobby") return false;
+      practice = { from: state, nightId, calledBy, result: null };
+    }
+    startDuel({});
+    return true;
+  }
+
+  function finishPractice(winner: string) {
+    const d = duel!;
+    d.round = null;
+    d.paused = null;
+    practice!.result = { winner, popcorn: partnerOf(winner), backAt: now() + PRACTICE_RESULT_MS };
+  }
+
+  /** Back to where the night was before the practice duel. */
+  function endPractice() {
+    const p = practice!;
+    reset();
+    if (p.from === "idle") return;
+    state = "lobby";
+    nightId = p.nightId;
+    calledBy = p.calledBy;
+    if (bothPresent()) startChoosing(); // as the lobby does when both are here
+  }
+
   // ---------- ticket / curtain ----------
   function choose(c: NightChoice) {
     choice = c;
@@ -559,6 +609,10 @@ export function createNight(deps: NightDeps) {
       case "night-call":
         return call(personId);
       case "night-leave":
+        if (practice) {
+          endPractice();
+          return publish();
+        }
         if (state === "idle" || state === "screening") return;
         reset();
         return publish();
@@ -574,6 +628,13 @@ export function createNight(deps: NightDeps) {
         return draw(personId, msg);
       case "night-taps":
         return taps(personId, msg);
+      case "night-practice":
+        if (startPractice()) publish();
+        return;
+      case "night-practice-stop":
+        if (!practice) return;
+        endPractice();
+        return publish();
     }
   }
 
@@ -609,6 +670,11 @@ export function createNight(deps: NightDeps) {
 
     if (state !== "idle" && state !== "screening" && allGoneSince !== null && t - allGoneSince >= ABANDON_AFTER_MS) {
       reset();
+      return publish();
+    }
+
+    if (practice?.result && t >= practice.result.backAt) {
+      endPractice();
       return publish();
     }
 

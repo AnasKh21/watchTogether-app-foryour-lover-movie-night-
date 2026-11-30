@@ -9,6 +9,7 @@ import {
   DUEL_WINS_NEEDED,
   EARLY_REPORT_SLACK_MS,
   MIN_REACTION_MS,
+  PRACTICE_RESULT_MS,
   QUICKDRAW_ANSWER_MS,
   QUICKDRAW_MAX_DELAY_MS,
   QUICKDRAW_MIN_DELAY_MS,
@@ -61,6 +62,8 @@ const call = (id: string) => night.handle(id, `c-${id}`, { type: "night-call" })
 const leave = (id: string) => night.handle(id, `c-${id}`, { type: "night-leave" });
 const vote = (id: string, filmId: string, v: SwipeVote) => night.handle(id, `c-${id}`, { type: "night-vote", filmId, vote: v });
 const done = (id: string) => night.handle(id, `c-${id}`, { type: "night-done" });
+const practice = (id: string) => night.handle(id, `c-${id}`, { type: "night-practice" });
+const stopPractice = (id: string) => night.handle(id, `c-${id}`, { type: "night-practice-stop" });
 const nominate = (id: string, filmId: string) => night.handle(id, `c-${id}`, { type: "night-nominate", filmId });
 const react = (id: string, reactionMs: number, seq = round().seq) => night.handle(id, `c-${id}`, { type: "night-draw", seq, reactionMs });
 const falseStart = (id: string, seq = round().seq) => night.handle(id, `c-${id}`, { type: "night-draw", seq, falseStart: true });
@@ -170,6 +173,7 @@ describe("constants", () => {
     expect(DUEL_FORFEIT_MS).toBe(120_000);
     expect(CURTAIN_MS).toBe(5000);
     expect(ABANDON_AFTER_MS).toBe(30 * 60_000);
+    expect(PRACTICE_RESULT_MS).toBe(8000);
   });
 });
 
@@ -1009,5 +1013,262 @@ describe("an abandoned night", () => {
     leavePage(ME);
     advance(ABANDON_AFTER_MS);
     expect(state()).toBe("idle");
+  });
+});
+
+describe("practice duel", () => {
+  /** Both on the page, idle, a practice duel started by ME; the first game is forced. */
+  function toPractice(game: "quickdraw" | "tug" = "quickdraw") {
+    join(ME);
+    join(HER);
+    randoms = [game === "quickdraw" ? 0.1 : 0.9, 0.5];
+    practice(ME);
+    expect(state()).toBe("duel");
+    expect(snap(ME).practice).toBe(true);
+  }
+
+  /**
+   * A lobby with both on the page. The lobby deals the deck as soon as both
+   * are here, so this one is reached while people() briefly lists a third
+   * ticket, then the pair is back to two.
+   */
+  function toLobbyWithBoth() {
+    join(ME);
+    call(ME);
+    people = [...people, { id: "guest", name: "Guest" }];
+    join(HER);
+    people = people.slice(0, 2);
+    expect(state()).toBe("lobby");
+    expect(snap(ME).people.every((p) => p.present)).toBe(true);
+  }
+
+  const noFilmSideEffects = () => {
+    expect(prepared).toEqual([]);
+    expect(screened).toEqual([]);
+    expect(notified).toEqual([]);
+  };
+
+  it("starts from idle once both are on the night page", () => {
+    join(ME);
+    practice(ME);
+    expect(state()).toBe("idle");
+    expect(snap(ME).practice).toBe(false);
+    join(HER);
+    randoms = [0.9, 0.5];
+    practice(HER);
+    const s = lastSnap(ME);
+    expect(s).toMatchObject({ state: "duel", practice: true, practiceResult: null, deck: null, choice: null, ticket: null });
+    expect(s.duel).toMatchObject({ nominees: {}, wins: { [ME]: 0, [HER]: 0 }, paused: null, history: [] });
+    expect(s.duel!.round).toMatchObject({ no: 1, game: "tug" });
+    expect(lastSnap(HER).practice).toBe(true);
+  });
+
+  it("is ignored from a lobby she hasn't opened yet", () => {
+    join(ME);
+    call(ME);
+    practice(ME);
+    expect(state()).toBe("lobby");
+    expect(snap(ME).practice).toBe(false);
+  });
+
+  it("starts from a lobby with both here", () => {
+    toLobbyWithBoth();
+    practice(HER);
+    expect(state()).toBe("duel");
+    expect(snap(ME)).toMatchObject({ practice: true, calledBy: ME });
+  });
+
+  it.each([
+    ["choosing", async () => toChoosing()],
+    ["nominating", async () => toNominating()],
+    ["a real duel", async () => void (await toDuel())],
+  ])("is ignored during %s", async (_label, go) => {
+    await go();
+    const before = night.snapshot(ME);
+    practice(ME);
+    expect(night.snapshot(ME)).toEqual(before);
+    expect(snap(ME).practice).toBe(false);
+  });
+
+  it("is ignored on the ticket", async () => {
+    await toChoosing();
+    const a = deckIds()[0]!;
+    swipeAll((_w, id) => (id === a ? "yes" : "no"));
+    practice(ME);
+    expect(state()).toBe("ticket");
+    expect(snap(ME).practice).toBe(false);
+  });
+
+  it("a second request mid-practice doesn't restart it", () => {
+    toPractice();
+    const seq = round().seq;
+    practice(HER);
+    expect(round().seq).toBe(seq);
+  });
+
+  it("best of 3: the result shows, then the night goes back to idle, no film touched", () => {
+    toPractice();
+    winQuickdraw(HER);
+    winQuickdraw(ME);
+    winQuickdraw(ME);
+    const s = lastSnap(HER);
+    expect(s).toMatchObject({ state: "duel", practice: true, choice: null, ticket: null });
+    expect(s.practiceResult).toEqual({ winner: ME, popcorn: HER, backAt: now + PRACTICE_RESULT_MS });
+    expect(s.duel).toMatchObject({ wins: { [ME]: 2, [HER]: 1 }, round: null, paused: null });
+    expect(s.duel!.history.map((h) => h.winner)).toEqual([HER, ME, ME]);
+    advance(PRACTICE_RESULT_MS - 1);
+    expect(state()).toBe("duel");
+    advance(1);
+    expect(lastSnap(ME)).toMatchObject({ state: "idle", practice: false, practiceResult: null, duel: null, nightId: null });
+    advance(60_000);
+    expect(state()).toBe("idle");
+    noFilmSideEffects();
+  });
+
+  it("plays by the same rules: ties replay, tug counts, false starts lose", () => {
+    toPractice("tug");
+    let r = round();
+    now = r.startsAt! + 5000;
+    tap(ME, 40, true);
+    tap(HER, 40, true);
+    expect(snap(ME).duel!.history.at(-1)).toMatchObject({ winner: null, reason: "tie" });
+    r = round();
+    expect(r).toMatchObject({ no: 1, game: "tug" });
+    now = r.startsAt! + 5000;
+    randoms = [0.1, 0.5];
+    tap(ME, 50, true);
+    tap(HER, 30, true);
+    expect(snap(ME).duel!.wins[ME]).toBe(1);
+    expect(round()).toMatchObject({ no: 2, game: "quickdraw" });
+    now = round().flashAt!;
+    randoms = [0.1, 0.5];
+    falseStart(ME);
+    react(HER, 250);
+    expect(snap(ME).duel!.history.at(-1)).toMatchObject({ winner: HER, reason: "false-start" });
+    winQuickdraw(ME);
+    expect(snap(ME).practiceResult).toMatchObject({ winner: ME, popcorn: HER });
+    noFilmSideEffects();
+  });
+
+  it("a timeout decides a round", () => {
+    toPractice();
+    now = round().flashAt!;
+    react(ME, 200);
+    advance(QUICKDRAW_ANSWER_MS + 1);
+    expect(snap(ME).duel!.history.at(-1)).toMatchObject({ winner: ME, reason: "timeout" });
+  });
+
+  it("someone leaving pauses it; 2 min away is a forfeit, then back to idle", () => {
+    toPractice();
+    leavePage(HER);
+    expect(snap(ME).duel!.paused).not.toBeNull();
+    advance(DUEL_FORFEIT_MS);
+    expect(snap(ME).practiceResult).toMatchObject({ winner: ME, popcorn: HER });
+    expect(snap(ME).duel!.history.at(-1)).toMatchObject({ reason: "forfeit" });
+    advance(PRACTICE_RESULT_MS);
+    expect(state()).toBe("idle");
+    noFilmSideEffects();
+  });
+
+  it("a returning player resumes the paused round", () => {
+    toPractice();
+    leavePage(HER);
+    expect(snap(ME).duel!.round).toBeNull();
+    join(HER);
+    expect(snap(ME).duel!.round).not.toBeNull();
+    expect(snap(ME).practice).toBe(true);
+  });
+
+  it("either can stop it mid-round: leave or stop goes back to idle", () => {
+    toPractice();
+    leave(HER);
+    expect(lastSnap(ME)).toMatchObject({ state: "idle", practice: false, duel: null });
+    toPractice("tug");
+    stopPractice(ME);
+    expect(lastSnap(HER)).toMatchObject({ state: "idle", practice: false, duel: null });
+    advance(DUEL_FORFEIT_MS + PRACTICE_RESULT_MS);
+    expect(state()).toBe("idle");
+    noFilmSideEffects();
+  });
+
+  it("stop does nothing outside a practice duel", async () => {
+    join(ME);
+    stopPractice(ME);
+    expect(state()).toBe("idle");
+    await toDuel();
+    stopPractice(ME);
+    expect(state()).toBe("duel");
+  });
+
+  it("from the lobby, leaving goes back to the lobby, which deals once both are here", async () => {
+    toLobbyWithBoth();
+    practice(ME);
+    leave(HER);
+    expect(state()).toBe("choosing");
+    expect(snap(ME)).toMatchObject({ practice: false, calledBy: ME, nightId: "n1" });
+    await flush();
+    expect(snap(ME).deck).toHaveLength(DECK_SIZE);
+  });
+
+  it("from the lobby, the end goes back to the lobby (waiting again if she left)", () => {
+    toLobbyWithBoth();
+    practice(ME);
+    winQuickdraw(ME);
+    winQuickdraw(ME);
+    leavePage(HER);
+    advance(PRACTICE_RESULT_MS);
+    expect(lastSnap(ME)).toMatchObject({ state: "lobby", practice: false, calledBy: ME, nightId: "n1", duel: null });
+    expect(prepared).toEqual([]);
+    expect(screened).toEqual([]);
+  });
+
+  it("rematch: a fresh duel from the result, still going back to where it came from", () => {
+    toPractice();
+    winQuickdraw(ME);
+    winQuickdraw(ME);
+    expect(snap(ME).practiceResult).not.toBeNull();
+    randoms = [0.9, 0.5];
+    practice(HER);
+    const s = lastSnap(ME);
+    expect(s).toMatchObject({ state: "duel", practice: true, practiceResult: null });
+    expect(s.duel).toMatchObject({ wins: { [ME]: 0, [HER]: 0 }, history: [] });
+    expect(s.duel!.round).toMatchObject({ no: 1, game: "tug" });
+    now = round().startsAt! + 5000;
+    randoms = [0.1, 0.5];
+    tap(ME, 10, true);
+    tap(HER, 30, true);
+    winQuickdraw(HER);
+    expect(snap(ME).practiceResult).toMatchObject({ winner: HER, popcorn: ME });
+    stopPractice(ME); // Back
+    expect(state()).toBe("idle");
+    noFilmSideEffects();
+  });
+
+  it("rematch needs both here", () => {
+    toPractice();
+    winQuickdraw(ME);
+    winQuickdraw(ME);
+    leavePage(HER);
+    practice(ME);
+    expect(snap(ME).practiceResult).not.toBeNull();
+    advance(PRACTICE_RESULT_MS);
+    expect(state()).toBe("idle");
+  });
+
+  it("Let's watch is ignored during it", () => {
+    toPractice();
+    call(ME);
+    expect(state()).toBe("duel");
+    expect(snap(ME).practice).toBe(true);
+    noFilmSideEffects();
+  });
+
+  it("a practice nobody stays for is abandoned like any night", () => {
+    toPractice();
+    leavePage(ME);
+    leavePage(HER);
+    advance(ABANDON_AFTER_MS);
+    expect(state()).toBe("idle");
+    expect(snap(ME).practice).toBe(false);
   });
 });
