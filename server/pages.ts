@@ -103,7 +103,17 @@ export function settingsPage(person: Person, partner: Person | null, partnerCode
   return layout(
     "Settings · Our Cinema",
     `<h1>Settings</h1><p>You are <strong>${esc(person.name)}</strong>.</p>${pair}
-<div class="row"><a class="button" href="/">Back to the cinema</a>${setup}</div>`,
+<section class="card stack">
+  <h2>Notifications</h2>
+  <p>So your phone buzzes when ${partner ? esc(partner.name) : "the other person"} wants to watch, even when the app is closed.</p>
+  <button id="notifyBtn" type="button">Turn on notifications</button>
+  <p id="notifyHint" class="hint" role="status"></p>
+</section>
+<div class="row"><a class="button" href="/">Back to the cinema</a>${setup}</div>
+<script src="/notify.js"></script>
+<script>
+  if (window.OurNotify) OurNotify.subscribeButton(document.getElementById("notifyBtn"), { hint: document.getElementById("notifyHint") });
+</script>`,
   );
 }
 
