@@ -100,6 +100,20 @@ export function settingsPage(person: Person, partner: Person | null, partnerCode
 <p class="code">${esc(partnerCode)}</p></section>`
     : `<section class="card"><h2>Pair code</h2><p>No partner yet.</p></section>`;
   const setup = person.role === "owner" ? `<a class="button ghost" href="/setup">Invite setup</a>` : "";
+  const restart = person.role === "owner"
+    ? `<section class="card stack"><h2>Restart the cinema</h2>
+<p>Restarts the server with the latest code. Both screens reload by themselves, and a film resumes where it was.</p>
+<button id="restartBtn" type="button" class="ghost">♻️ Restart cinema</button><p id="restartHint" class="hint" role="status"></p></section>
+<script>
+  document.getElementById("restartBtn").addEventListener("click", async () => {
+    const hint = document.getElementById("restartHint");
+    hint.textContent = "Restarting…";
+    const r = await fetch("/api/restart", { method: "POST" }).catch(() => null);
+    if (!r || !r.ok) { hint.textContent = "Couldn't restart. Use npm run restart on the laptop."; return; }
+    setTimeout(function wait() { fetch("/settings").then((x) => x.ok ? location.reload() : setTimeout(wait, 700)).catch(() => setTimeout(wait, 700)); }, 1500);
+  });
+</script>`
+    : "";
   return layout(
     "Settings · Our Cinema",
     `<h1>Settings</h1><p>You are <strong>${esc(person.name)}</strong>.</p>${pair}
@@ -109,6 +123,7 @@ export function settingsPage(person: Person, partner: Person | null, partnerCode
   <button id="notifyBtn" type="button">Turn on notifications</button>
   <p id="notifyHint" class="hint" role="status"></p>
 </section>
+${restart}
 <div class="row"><a class="button" href="/">Back to the cinema</a>${setup}</div>
 <script src="/notify.js"></script>
 <script>

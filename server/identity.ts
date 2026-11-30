@@ -168,7 +168,7 @@ export function buildInvite(i: { partnerName: string; ownerName: string; shareLi
 export type Access = "public" | "person" | "owner";
 
 const PUBLIC_EXACT = new Set(["/who", "/api/pair", "/style.css", "/icon.svg", "/favicon.ico"]);
-const OWNER_EXACT = new Set(["/setup", "/api/invite", "/api/partner"]);
+const OWNER_EXACT = new Set(["/setup", "/api/invite", "/api/partner", "/api/restart"]);
 
 /** Every route needs a person's token, except the ways in (eng review A4). */
 export function accessFor(pathname: string): Access {

@@ -23,7 +23,15 @@ export interface PersonView {
   mic: MicState;
   /** the mute button: my mic stays off when the film pauses */
   selfMuted: boolean;
+  /** pressed Leave: out of the room until they rejoin */
+  left: boolean;
   ready: boolean;
+}
+
+/** What survives a server restart: the film and where it was. */
+export interface SavedSession {
+  filmId: string;
+  positionS: number;
 }
 
 export interface RoomSnapshot {
@@ -55,11 +63,17 @@ export type ClientMessage =
   | { type: "mic"; state: "whispering" | "muted" }
   | { type: "turn-refresh" }
   | { type: "self-mute"; muted: boolean }
+  /** recovery buttons: resync both screens, leave, come back */
+  | { type: "resync" }
+  | { type: "leave" }
+  | { type: "rejoin" }
   | { type: "signal"; data: SignalData }
   | NightClientMessage;
 
 export type ServerMessage =
-  | { type: "hello"; serverTime: number; you: string }
+  /** bootId changes on every server start: a page seeing a new one reloads (new code) */
+  | { type: "hello"; serverTime: number; you: string; owner: boolean; bootId: string }
+  | { type: "server-restarting" }
   | { type: "pong"; clientSentAt: number; serverTime: number }
   | { type: "snapshot"; room: RoomSnapshot; serverTime: number }
   | { type: "prepare"; prepareId: string; filmId: string; positionS: number }

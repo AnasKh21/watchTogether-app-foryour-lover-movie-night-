@@ -3,12 +3,13 @@
 // phone's log channel. Listens on 127.0.0.1 only; `tailscale serve --bg 8080`
 // puts HTTPS in front.
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync, promises as fs } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync, promises as fs } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
-import type { ServerMessage } from "../shared/protocol.js";
+import type { SavedSession, ServerMessage } from "../shared/protocol.js";
 import { readJson, readBody, safeJoin, sendFile, sendHtml, sendJson } from "./http-util.js";
 import {
   accessFor,
@@ -164,6 +165,11 @@ async function handlePublic(req: IncomingMessage, res: ServerResponse, url: URL)
 
 async function handlePerson(req: IncomingMessage, res: ServerResponse, url: URL, me: Person): Promise<void> {
   const p = url.pathname;
+  if (p === "/api/restart" && req.method === "POST") {
+    if (me.role !== "owner") return void res.writeHead(403).end();
+    restartServer(me.name);
+    return sendJson(res, 202, { restarting: true });
+  }
   if (await library.handle(req, res, url)) return;
   if (await notify.handle(req, res, url, me)) return;
 
@@ -259,8 +265,18 @@ const sendTo = (personId: string, msg: ServerMessage) => {
 };
 const twoPeople = () => identity.people().map((p) => ({ id: p.id, name: p.name }));
 
+// A restart from the app (owner) saves the film and its position; the new
+// server picks it up once, paused at the same spot.
+const SESSION_FILE = path.join(DATA_DIR, "session.json");
+const savedSession = loadJson<SavedSession | null>(SESSION_FILE, null);
+if (savedSession) rmSync(SESSION_FILE, { force: true });
+const BOOT_ID = randomBytes(6).toString("hex");
+/** Exit code that ops/serve-in-tab.sh reads as "start me again with the latest code". */
+const RESTART_EXIT_CODE = 75;
+
 const room = createRoom({
   now: Date.now,
+  restore: savedSession,
   people: twoPeople,
   send: (personId, msg) => {
     // When the film's night is over, the evening flow goes back to idle.
@@ -297,7 +313,7 @@ wss.on("connection", (ws, req) => {
   mine.add(ws);
 
   const reply = (m: ServerMessage) => ws.send(JSON.stringify(m));
-  reply({ type: "hello", serverTime: Date.now(), you: me.id });
+  reply({ type: "hello", serverTime: Date.now(), you: me.id, owner: me.role === "owner", bootId: BOOT_ID });
   const sendTurn = () => {
     // The PC test seat (plain http://localhost, no Tailscale) reaches coturn on loopback.
     const proto = req.headers["x-forwarded-proto"];
@@ -337,6 +353,19 @@ wss.on("connection", (ws, req) => {
     if (mine.size === 0) room.disconnect(me.id);
   });
 });
+
+/**
+ * "Restart cinema": save where the film is, tell every screen, then exit with
+ * RESTART_EXIT_CODE. ops/serve-in-tab.sh starts the server again with the
+ * latest code; the pages see a new bootId and reload themselves.
+ */
+function restartServer(by: string): void {
+  const session = room.exportSession();
+  if (session) writeFileSync(SESSION_FILE, JSON.stringify(session), { mode: 0o600 });
+  console.log(`[${by}] restart requested${session ? ` (film saved at ${session.positionS.toFixed(1)} s)` : ""}`);
+  for (const id of sockets.keys()) sendTo(id, { type: "server-restarting" });
+  setTimeout(() => process.exit(RESTART_EXIT_CODE), 300).unref();
+}
 
 // A second `npm start` while one is already running: say so plainly.
 const onListenError = (err: NodeJS.ErrnoException) => {

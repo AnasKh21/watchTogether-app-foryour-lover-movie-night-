@@ -11,7 +11,7 @@
 //   mics are a per-person layer (R2): both may whisper, the film ducks while either does
 //   silent > 4 s → auto-pause "away"; away 30 min → the night ends
 
-import type { Anchor, ClientMessage, MicState, PersonView, RoomSnapshot, RoomState, ServerMessage } from "../../shared/protocol.js";
+import type { Anchor, ClientMessage, MicState, PersonView, RoomSnapshot, RoomState, SavedSession, ServerMessage } from "../../shared/protocol.js";
 import { canLeaveHold, createDriftState, decideDrift, shouldEnterHold, type DriftState } from "./rules.js";
 
 export const ACK_MIN_BUFFER_S = 3;
@@ -26,6 +26,8 @@ export interface RoomDeps {
   people: () => { id: string; name: string }[];
   send: (personId: string, msg: ServerMessage) => void;
   newId?: () => string;
+  /** a session saved before a server restart: start paused at that spot */
+  restore?: SavedSession | null;
 }
 
 interface Member {
@@ -35,6 +37,7 @@ interface Member {
   lastSeenAt: number;
   mic: MicState;
   selfMuted: boolean;
+  left: boolean;
   ready: boolean;
   bufferedAheadS: number | null;
   seekLatencyMs: number;
@@ -56,6 +59,13 @@ export function createRoom(deps: RoomDeps) {
   let preparingSince = 0;
   let acks = new Set<string>();
 
+  if (deps.restore) {
+    filmId = deps.restore.filmId;
+    anchor = { positionS: deps.restore.positionS, atServerTime: now(), playing: false };
+    state = "paused";
+    pause = { by: "", reason: "restart" };
+  }
+
   function member(id: string): Member {
     let m = members.get(id);
     if (!m) {
@@ -66,6 +76,7 @@ export function createRoom(deps: RoomDeps) {
         lastSeenAt: now(),
         mic: "muted",
         selfMuted: false,
+        left: false,
         ready: false,
         bufferedAheadS: null,
         seekLatencyMs: DEFAULT_SEEK_LATENCY_MS,
@@ -80,8 +91,10 @@ export function createRoom(deps: RoomDeps) {
   /** People who are here right now: connected and not away. */
   const present = () => deps.people().filter((p) => {
     const m = members.get(p.id);
-    return m?.connected && !m.away;
+    return m?.connected && !m.away && !m.left;
   });
+
+  const everyoneHere = () => present().length === deps.people().length && deps.people().length > 0;
 
   const positionAt = (t: number) =>
     anchor.playing ? anchor.positionS + Math.max(0, t - anchor.atServerTime) / 1000 : anchor.positionS;
@@ -89,7 +102,7 @@ export function createRoom(deps: RoomDeps) {
   function snapshot(): RoomSnapshot {
     const people: PersonView[] = deps.people().map((p) => {
       const m = member(p.id);
-      return { id: p.id, name: p.name, connected: m.connected, away: m.away, mic: m.mic, selfMuted: m.selfMuted, ready: m.ready };
+      return { id: p.id, name: p.name, connected: m.connected, away: m.away, mic: m.mic, selfMuted: m.selfMuted, left: m.left, ready: m.ready };
     });
     return {
       state,
@@ -224,10 +237,31 @@ export function createRoom(deps: RoomDeps) {
         return;
 
       case "ready":
-        if (state !== "paused") return;
+        if (state !== "paused" || m.left) return;
         m.ready = true;
         publish();
-        if (present().length > 0 && present().every((p) => member(p.id).ready)) prepare(anchor.positionS);
+        // Resume needs BOTH: everyone here (not away, not left) and ready.
+        if (everyoneHere() && deps.people().every((p) => member(p.id).ready)) prepare(anchor.positionS);
+        return;
+
+      case "resync":
+        // Put both screens back at the same second (re-prepare), like a missed start.
+        if (state === "playing" || state === "hold" || state === "preparing") prepare(positionAt(now()));
+        else publish();
+        return;
+
+      case "leave":
+        m.left = true;
+        m.ready = false;
+        if (state === "playing" || state === "hold" || state === "preparing") enterPause(id, "left");
+        else publish();
+        return;
+
+      case "rejoin":
+        if (m.left) {
+          m.left = false;
+          publish();
+        }
         return;
 
       case "self-mute":
@@ -294,6 +328,11 @@ export function createRoom(deps: RoomDeps) {
     handle,
     tick,
     snapshot,
+    /** For a server restart: the film and its current position, or null if idle/ended. */
+    exportSession(): SavedSession | null {
+      if (!filmId || state === "idle" || state === "ended") return null;
+      return { filmId, positionS: positionAt(now()) };
+    },
   };
 }
 

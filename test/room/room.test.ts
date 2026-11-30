@@ -323,3 +323,96 @@ describe("self-mute (the mute button)", () => {
     expect(room.snapshot().people.find((p) => p.id === ME)?.mic).toBe("muted");
   });
 });
+
+describe("resync, leave and restart (the recovery buttons)", () => {
+  it("resync re-prepares both phones at the current position", () => {
+    const play = startPlaying();
+    now = play.atServerTime + 20_000;
+    clear();
+    room.handle(HER, { type: "resync" });
+    const prep = last(ME, "prepare")!;
+    expect(prep.positionS).toBeCloseTo(20, 5);
+    expect(last(HER, "prepare")).toEqual(prep);
+    expect(room.snapshot().state).toBe("preparing");
+  });
+
+  it("resync while paused keeps the pause (nothing to catch up)", () => {
+    const play = startPlaying();
+    now = play.atServerTime + 5000;
+    room.handle(HER, { type: "pause" });
+    clear();
+    room.handle(ME, { type: "resync" });
+    expect(sent(ME, "prepare")).toHaveLength(0);
+    expect(room.snapshot().state).toBe("paused");
+  });
+
+  it("leave pauses the film for both, marks who left, and keeps the position", () => {
+    const play = startPlaying();
+    now = play.atServerTime + 30_000;
+    room.handle(HER, { type: "leave" });
+    const s = room.snapshot();
+    expect(s).toMatchObject({ state: "paused", pause: { by: HER, reason: "left" } });
+    expect(s.anchor.positionS).toBeCloseTo(30, 5);
+    expect(s.people.find((p) => p.id === HER)).toMatchObject({ left: true });
+  });
+
+  it("someone who left stays out (heartbeats don't bring them back) until they rejoin", () => {
+    startPlaying();
+    room.handle(HER, { type: "leave" });
+    room.handle(HER, { type: "beat" });
+    expect(room.snapshot().people.find((p) => p.id === HER)?.left).toBe(true);
+    room.handle(ME, { type: "ready" });
+    room.handle(HER, { type: "ready" }); // can't ready while left
+    expect(sent(ME, "prepare").length).toBe(1); // only the original start
+    room.handle(HER, { type: "rejoin" });
+    expect(room.snapshot().people.find((p) => p.id === HER)?.left).toBe(false);
+    expect(room.snapshot().state).toBe("paused");
+  });
+
+  it("after rejoining, both ready resumes at the same spot (not the beginning)", () => {
+    const play = startPlaying();
+    now = play.atServerTime + 42_000;
+    room.handle(HER, { type: "leave" });
+    room.handle(HER, { type: "rejoin" });
+    clear();
+    room.handle(ME, { type: "ready" });
+    room.handle(HER, { type: "ready" });
+    expect(last(ME, "prepare")!.positionS).toBeCloseTo(42, 5);
+  });
+
+  it("exports the session and a new room restores it paused at the same spot", () => {
+    const play = startPlaying();
+    now = play.atServerTime + 61_000;
+    const saved = room.exportSession();
+    expect(saved).toMatchObject({ filmId: "f1" });
+    expect(saved!.positionS).toBeCloseTo(61, 5);
+
+    const restored = createRoom({
+      now: () => now,
+      people: () => [{ id: ME, name: "Anas" }, { id: HER, name: "Lina" }],
+      send: () => {},
+      restore: saved,
+    });
+    expect(restored.snapshot()).toMatchObject({ state: "paused", filmId: "f1", pause: { reason: "restart" } });
+    expect(restored.snapshot().anchor.positionS).toBeCloseTo(61, 5);
+  });
+
+  it("has no session to export when nothing is playing", () => {
+    expect(room.exportSession()).toBeNull();
+  });
+});
+
+describe("resume needs both people back", () => {
+  it("my ready alone doesn't restart the film while she is away", () => {
+    startPlaying();
+    room.handle(ME, { type: "beat" });
+    advance(4001); // she goes silent → away
+    expect(room.snapshot().state).toBe("paused");
+    clear();
+    room.handle(ME, { type: "ready" });
+    expect(sent(ME, "prepare")).toHaveLength(0);
+    room.handle(HER, { type: "beat" }); // she's back
+    room.handle(HER, { type: "ready" });
+    expect(sent(ME, "prepare")).toHaveLength(1);
+  });
+});

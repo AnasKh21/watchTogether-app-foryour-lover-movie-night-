@@ -13,6 +13,8 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+/* `hidden` must always win, even over a class that sets display (e.g. .restarting). */
+[hidden] { display: none !important; }
 html, body { margin: 0; background: var(--ink); color: var(--text); font: 16px/1.5 var(--body); }
 code { font-size: .9em; color: var(--tungsten); }
 button {
@@ -105,3 +107,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 }
 .ticket-card h1 { color: #2a1c14; }
 .admit { font-weight: 700; letter-spacing: .12em; font-size: .75rem; color: #6b1d31; margin-bottom: 6px; }
+
+.restarting {
+  position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px;
+  background: rgba(8, 12, 15, .86); font: 400 1.4rem var(--display); z-index: 5;
+}
+.restarting small { font: 500 .9rem var(--body); color: var(--muted); }
