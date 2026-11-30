@@ -24,6 +24,8 @@ import {
 } from "./identity.js";
 import { MAX_LOG_BYTES, parseClientLog, type ClientLogEntry } from "./log.js";
 import { createRoom } from "./room/room.js";
+import { createNight } from "./night/night.js";
+import { parseNightMessage } from "./night/messages.js";
 import { turnCredentials } from "./rtc/turn.js";
 import { MAX_SIGNAL_MESSAGE_BYTES, parseSignalMessage, routeSignal } from "./rtc/signal.js";
 import { createLibrary } from "./library/library.js";
@@ -251,19 +253,45 @@ const wss = new WebSocketServer({
 // One room for the two of you. A person may have several sockets (Safari tab
 // + Home Screen app); they all get the room's messages.
 const sockets = new Map<string, Set<WebSocket>>();
+const sendTo = (personId: string, msg: ServerMessage) => {
+  const data = JSON.stringify(msg);
+  for (const ws of sockets.get(personId) ?? []) if (ws.readyState === ws.OPEN) ws.send(data);
+};
+const twoPeople = () => identity.people().map((p) => ({ id: p.id, name: p.name }));
+
 const room = createRoom({
   now: Date.now,
-  people: () => identity.people().map((p) => ({ id: p.id, name: p.name })),
+  people: twoPeople,
   send: (personId, msg) => {
-    const data = JSON.stringify(msg);
-    for (const ws of sockets.get(personId) ?? []) if (ws.readyState === ws.OPEN) ws.send(data);
+    // When the film's night is over, the evening flow goes back to idle.
+    if (msg.type === "snapshot" && msg.room.state === "ended") night.reset();
+    sendTo(personId, msg);
   },
 });
+
+// The evening: Let's watch → lobby → Film Match → duel → ticket → curtain → room.
+const night = createNight({
+  now: Date.now,
+  random: Math.random,
+  people: twoPeople,
+  send: sendTo,
+  films: async () => (await library.catalogue.list()).films,
+  prepare: (filmId) => library.runner.prepare(filmId),
+  prepStatus: (filmId) => {
+    const f = library.films.get(filmId);
+    return f ? { prepState: f.prepState, progress: library.runner.progress(filmId)?.percent ?? null } : null;
+  },
+  notify: (personId, n) => notify.notify(personId, n),
+  startScreening: (filmId) => room.handle(owner.id, { type: "start", filmId, positionS: 0 }),
+});
+setInterval(() => night.tick(), 250).unref();
+let nextConnId = 0;
 setInterval(() => room.tick(), 500).unref();
 
 wss.on("connection", (ws, req) => {
   const me = personFrom(req);
   if (!me) return ws.close();
+  const connId = String(++nextConnId);
   const mine = sockets.get(me.id) ?? new Set<WebSocket>();
   sockets.set(me.id, mine);
   mine.add(ws);
@@ -290,6 +318,8 @@ wss.on("connection", (ws, req) => {
       for (const peer of sockets.get(to) ?? []) if (peer.readyState === peer.OPEN) peer.send(out);
       return;
     }
+    const nightMsg = parseNightMessage(text);
+    if (nightMsg) return night.handle(me.id, connId, nightMsg);
     const msg = parseClientMessage(text);
     if (!msg) return;
     if (msg.type === "ping") return reply({ type: "pong", clientSentAt: msg.clientSentAt, serverTime: Date.now() });
@@ -303,6 +333,7 @@ wss.on("connection", (ws, req) => {
   });
   ws.on("close", () => {
     mine.delete(ws);
+    night.disconnect(me.id, connId);
     if (mine.size === 0) room.disconnect(me.id);
   });
 });

@@ -1,6 +1,9 @@
 // One source of truth for every message between phone and server (eng review,
 // red flag 8: no hand-synced lists).
 
+import type { NightClientMessage, NightServerMessage } from "./night-protocol.js";
+export type * from "./night-protocol.js";
+
 /** Room state (eng review R2): the film itself. Mics are a separate per-person layer. */
 export type RoomState = "idle" | "preparing" | "playing" | "hold" | "paused" | "ended";
 export type MicState = "muted" | "whispering" | "open";
@@ -49,7 +52,8 @@ export type ClientMessage =
   | { type: "ready" }
   | { type: "mic"; state: "whispering" | "muted" }
   | { type: "turn-refresh" }
-  | { type: "signal"; data: SignalData };
+  | { type: "signal"; data: SignalData }
+  | NightClientMessage;
 
 export type ServerMessage =
   | { type: "hello"; serverTime: number; you: string }
@@ -59,6 +63,7 @@ export type ServerMessage =
   | { type: "play"; positionS: number; atServerTime: number }
   | { type: "seek"; toPositionS: number }
   | { type: "signal"; from: string; data: SignalData }
+  | NightServerMessage
   /** Short-lived relay pass for the camera call (eng review: relay-only ICE). */
   | {
       type: "turn";

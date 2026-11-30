@@ -237,8 +237,19 @@ async function onSeek(toPositionS) {
 }
 
 // ---------- room state ----------
+let missedSent = null;
 function onSnapshot(r) {
   room = r;
+  // This page may load after the room already sent "prepare" (the evening flow
+  // sends both phones here at the curtain). Catch up from the snapshot.
+  if (r.state === "preparing" && r.prepareId && r.prepareId !== currentPrep && r.filmId) {
+    onPrepare({ prepareId: r.prepareId, filmId: r.filmId, positionS: r.anchor.positionS });
+  }
+  // Arrived while the film is already playing: ask the room to re-sync both of us.
+  if (r.state === "playing" && r.filmId && currentFilm !== r.filmId && r.prepareId && missedSent !== r.prepareId) {
+    missedSent = r.prepareId;
+    send({ type: "missed", prepareId: r.prepareId });
+  }
   const mePerson = r.people.find((p) => p.id === me);
   const other = r.people.find((p) => p.id !== me);
 
