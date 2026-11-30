@@ -89,6 +89,7 @@
   <section id="theatre" aria-label="Theatre">
     <video id="film" playsinline webkit-playsinline preload="auto"></video>
     <div id="subs" aria-live="polite"></div>
+    <div id="restarting" class="restarting" hidden>↻ Restarting the cinema…<br><small>This screen reloads by itself.</small></div>
     <div class="veil" aria-hidden="true"></div>
     <figure class="face theirs" id="theirBox" aria-label="Their face">
       <div class="lens" id="theirLens" data-initial="?"><video id="theirFace" playsinline webkit-playsinline autoplay></video></div>
@@ -123,6 +124,17 @@
       <input id="reason" maxlength="60" placeholder="snack break">
       <button id="start" type="button">Start for both</button>
       <p id="filmStatus" class="hint" role="status"></p>
+    </section>
+
+    <!-- Recovery, gentlest first: Resync → Leave → Restart (owner). -->
+    <section class="card stack" aria-label="If something is stuck">
+      <h2>If something is stuck</h2>
+      <div class="row">
+        <button id="resyncBtn" type="button" title="Put both screens back at the same second and reconnect the camera">🔄 Resync</button>
+        <button id="leaveBtn" type="button" class="ghost" title="Leave the film; it pauses for both and keeps its place">🚪 Leave</button>
+        <button id="restartBtn" type="button" class="ghost" hidden title="Restart the cinema with the latest code; both screens reload and the film resumes where it was">♻️ Restart cinema</button>
+      </div>
+      <p id="recoverHint" class="hint" role="status"></p>
     </section>
 
     <section class="card">

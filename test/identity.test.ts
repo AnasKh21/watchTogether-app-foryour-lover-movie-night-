@@ -150,6 +150,7 @@ describe("accessFor (token required on every route except the way in)", () => {
     ["/setup", "owner"],
     ["/api/invite", "owner"],
     ["/api/partner", "owner"],
+    ["/api/restart", "owner"],
   ] as const)("%s → %s", (path, expected) => {
     expect(accessFor(path)).toBe(expected);
   });

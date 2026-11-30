@@ -7,6 +7,8 @@ const APPLE = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_
 const sources = { apple: APPLE };
 
 let ws = null;
+let bootId = null;   // the server's boot id from hello
+let leftByMe = false; // I pressed Leave
 let me = null;
 let offsetMs = 0; // serverTime ≈ Date.now() + offsetMs
 let room = null;
@@ -101,7 +103,17 @@ function setConn(cls, text) { $("conn").className = "chip " + cls; $("conn").las
 let bestRtt = Infinity;
 function onMessage(msg) {
   switch (msg.type) {
-    case "hello": me = msg.you; offsetMs = msg.serverTime - Date.now(); break;
+    case "hello":
+      // A new bootId = the server restarted (maybe with new code): reload this page.
+      if (bootId && msg.bootId !== bootId) { location.reload(); return; }
+      bootId = msg.bootId;
+      me = msg.you;
+      offsetMs = msg.serverTime - Date.now();
+      $("restartBtn").hidden = !msg.owner;
+      // Opening the theatre means "I'm here", unless I pressed Leave.
+      if (!leftByMe) send({ type: "rejoin" });
+      break;
+    case "server-restarting": $("restarting").hidden = false; break;
     case "pong": {
       const rtt = Date.now() - msg.clientSentAt;
       if (rtt < bestRtt) { bestRtt = rtt; offsetMs = msg.serverTime - (msg.clientSentAt + rtt / 2); }
@@ -272,7 +284,11 @@ function onSnapshot(r) {
     preparing: "Getting ready…",
     playing: "Playing together",
     hold: r.hold && r.hold.reason === "buffer" ? `Waiting for a connection…` : "Waiting for the other screen…",
-    paused: r.pause && r.pause.reason === "away"
+    paused: r.pause && r.pause.reason === "left"
+      ? `${nameOf(r, r.pause.by) === "you" ? "You" : nameOf(r, r.pause.by)} left · the film keeps its place`
+      : r.pause && r.pause.reason === "restart"
+      ? "The cinema restarted · tap I'm ready to continue"
+      : r.pause && r.pause.reason === "away"
       ? `${nameOf(r, r.pause.by)} stepped away`
       : `Paused by ${nameOf(r, r.pause && r.pause.by)}${r.pause && r.pause.reason ? ` · "${r.pause.reason}"` : ""}`,
     ended: "The night ended",
@@ -286,7 +302,7 @@ function onSnapshot(r) {
   $("muteBtn").textContent = muted ? "🔇 Muted" : "🎤 Mic on";
 
   $("people").textContent = r.people
-    .map((p) => `${p.id === me ? "You" : p.name}: ${p.connected ? (p.away ? "away" : "here") : "not connected"}, mic ${p.mic}${p.selfMuted ? " (muted)" : ""}${p.ready ? ", ready" : ""}`)
+    .map((p) => `${p.id === me ? "You" : p.name}: ${p.left ? "left" : p.connected ? (p.away ? "away" : "here") : "not connected"}, mic ${p.mic}${p.selfMuted ? " (muted)" : ""}${p.ready ? ", ready" : ""}`)
     .join("\n");
 
   const key = `${r.state}:${r.pause && r.pause.reason}:${other && other.away}`;
@@ -325,6 +341,27 @@ $("start").onclick = async () => {
   }
   send({ type: "start", filmId: $("source").value, positionS: 0 });
 };
+// ---------- recovery: Resync → Leave → Restart ----------
+$("resyncBtn").onclick = () => {
+  $("recoverHint").textContent = "Resyncing both screens…";
+  if (!ws || ws.readyState !== WebSocket.OPEN) { try { ws && ws.close(); } catch {} } // onclose reconnects
+  send({ type: "resync" });
+  call.onVisible(); // re-check camera and restart the call's connection
+  log("recover", "resync", {});
+};
+$("leaveBtn").onclick = () => {
+  leftByMe = !leftByMe;
+  send({ type: leftByMe ? "leave" : "rejoin" });
+  $("leaveBtn").textContent = leftByMe ? "↩︎ Come back" : "🚪 Leave";
+  $("recoverHint").textContent = leftByMe ? "You left. The film is paused for both and keeps its place." : "Welcome back. Tap I'm ready when you are.";
+};
+$("restartBtn").onclick = async () => {
+  $("restartBtn").disabled = true;
+  $("recoverHint").textContent = "Restarting with the latest code…";
+  const r = await fetch("/api/restart", { method: "POST" }).catch(() => null);
+  if (!r || !r.ok) { $("restartBtn").disabled = false; $("recoverHint").textContent = "Couldn't restart. Use npm run restart on the laptop."; }
+};
+
 $("muteBtn").onclick = () => {
   const mePerson = room && room.people.find((p) => p.id === me);
   send({ type: "self-mute", muted: !(mePerson && mePerson.selfMuted) });
