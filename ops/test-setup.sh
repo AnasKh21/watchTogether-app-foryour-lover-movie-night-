@@ -56,20 +56,23 @@ say "App server"
 server_pid() { ss -ltnpH "sport = :$PORT" 2>/dev/null | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1; }
 is_up() { curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/who" | grep -q 200; }
 
+port_busy() { [ -n "$(ss -ltnH "sport = :$PORT" 2>/dev/null)" ]; }
+
 if is_up && [ -n "$RESTART" ]; then
   PID="$(server_pid)"
-  if [ -n "$PID" ]; then
-    # npm start → tsx → node: stop the whole group so nothing is left behind
-    PGID="$(ps -o pgid= -p "$PID" | tr -d ' ')"
-    kill -- "-$PGID" 2>/dev/null || kill "$PID" 2>/dev/null || true
-    for _ in $(seq 1 20); do is_up || break; sleep 0.25; done
-    ok "stopped the old server (to load the latest code)"
-  fi
+  [ -n "$PID" ] || fail "Something answers on port $PORT but isn't ours to stop. Stop it yourself (Ctrl+C in its window), then run this again."
+  # npm start → sh → tsx → node all share one process group: stop the whole group
+  PGID="$(ps -o pgid= -p "$PID" | tr -d ' ')"
+  kill -TERM -- "-$PGID" 2>/dev/null || kill -TERM "$PID" 2>/dev/null || true
+  for _ in $(seq 1 40); do port_busy || break; sleep 0.25; done
+  port_busy && fail "The old server (pid $PID) didn't stop. Close its \"Our Cinema server\" tab, then run this again."
+  ok "stopped the old server (to load the latest code)"
 fi
 
 if ! is_up; then
   if command -v wt.exe >/dev/null 2>&1; then
-    wt.exe -w 0 new-tab --title "Our Cinema server" wsl.exe -d "${WSL_DISTRO_NAME:-Ubuntu}" --cd "$REPO" -- bash -lc "npm start; echo; echo 'Server stopped. Press Enter to close.'; read" >/dev/null 2>&1 &
+    # No ";" in this command line: Windows Terminal would split it into extra commands.
+    (cd /mnt/c && wt.exe -w 0 new-tab --title "Our Cinema server" wsl.exe -d "${WSL_DISTRO_NAME:-Ubuntu}" --cd "$REPO" -- bash -l "$REPO/ops/serve-in-tab.sh") >/dev/null 2>&1 &
     WHERE="its own Windows Terminal tab \"Our Cinema server\" (phone results show up there)"
   else
     mkdir -p data
