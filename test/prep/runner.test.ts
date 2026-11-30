@@ -111,7 +111,9 @@ describe("subtitleLang", () => {
   });
 });
 
-describe("createPrepRunner", () => {
+// The real-ffmpeg tests run in parallel and load the CPU: keep the test limit
+// above waitFor's 10 s budget so a stuck wait reports its own clear error.
+describe("createPrepRunner", { timeout: 20_000 }, () => {
   it("writes the up-front playlist and a main-only master before encoding, then both renditions", async () => {
     const { films, film, runner, preparedDir, ff } = setup();
     const r = await runner.prepare(film.id);
@@ -136,6 +138,7 @@ describe("createPrepRunner", () => {
 
     await ff.finish(0);
     expect(films.get(film.id)!.renditions).toEqual(["main"]);
+    await waitFor(() => ff.calls.length >= 2); // the next step starts asynchronously
     expect(ff.calls[1]!.master).not.toContain("720p");
     await ff.finish(1);
     if (r.ok) await r.done;
@@ -154,6 +157,7 @@ describe("createPrepRunner", () => {
     expect(ff.calls[0]!.master).toBeNull();
     expect(ff.calls[0]!.mainPlaylist).toBe(false);
     await ff.finish(0);
+    await waitFor(() => ff.calls.length >= 2); // the next step starts asynchronously
     expect(ff.calls[1]!.master).toContain("main/index.m3u8");
     await ff.finish(1);
     expect(existsSync(path.join(preparedDir, film.id, "720p", "index.m3u8"))).toBe(true);
@@ -190,6 +194,10 @@ describe("createPrepRunner", () => {
     const other = films.upsertByHash({ fileHash: "e".repeat(64), sourcePath: path.join(tmp, "film.avi") });
     await runner.prepare(other.id);
     const r = await runner.prepare(film.id); // queued behind `other`
+    // `other` checks the disk asynchronously: wait until it is past that check
+    // (its ffmpeg started) before the disk "fills up", or it gets refused too
+    // and the test waits forever for an ffmpeg that never starts.
+    await waitFor(() => ff.calls.length >= 1);
     setFree(1 * GiB);
     await ff.finish(0);
     await ff.finish(1);
