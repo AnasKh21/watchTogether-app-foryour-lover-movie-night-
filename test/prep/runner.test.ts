@@ -60,8 +60,11 @@ function fakeFfmpeg(filmDir: () => string) {
   return { spawn, calls, finish };
 }
 
-async function waitFor(cond: () => boolean): Promise<void> {
-  for (let i = 0; i < 200 && !cond(); i++) await flush();
+// A time budget, not a poll count: when the real-ffmpeg tests run in
+// parallel the machine is busy, and 200 polls (≈1 s) was sometimes too short.
+async function waitFor(cond: () => boolean, budgetMs = 10_000): Promise<void> {
+  const deadline = Date.now() + budgetMs;
+  while (!cond() && Date.now() < deadline) await flush();
   if (!cond()) throw new Error("timed out waiting");
 }
 
