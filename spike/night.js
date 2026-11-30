@@ -90,11 +90,11 @@ function onSnapshot(s) {
     if (s.calledBy === other.id && prev.calledBy !== other.id) chime();
     else if (was && !was.present && other.present) chime();
   }
-  if (!prev || prev.state !== s.state) log("state", { state: s.state });
+  if (!prev || prev.state !== s.state || prev.practice !== s.practice) log("state", { state: s.state, practice: s.practice });
 
   for (const sec of document.querySelectorAll("section[data-step]")) sec.classList.toggle("on", sec.dataset.step === s.state);
   $("leave").hidden = s.state === "idle" || s.state === "screening";
-  $("leave").textContent = s.state === "lobby" ? "Cancel" : "Leave";
+  $("leave").textContent = s.practice ? "Stop" : s.state === "lobby" ? "Cancel" : "Leave";
 
   labelInvite(s.people);
   $("people").replaceChildren(...s.people.map((p) => {
@@ -106,6 +106,7 @@ function onSnapshot(s) {
     return c;
   }));
 
+  renderPlay(s);
   renderLobby(s);
   renderChoosing(s);
   renderNominating(s);
@@ -129,6 +130,17 @@ function renderLobby(s) {
   $("lobbyTitle").textContent = s.calledBy === me ? "You called" : `${nameOf(s.calledBy)} wants to watch a film 🍿`;
   $("lobbyText").textContent = other && other.present ? "Both here!" : `Waiting for ${other ? other.name : "them"} to open this page…`;
   $("ringAgain").hidden = s.calledBy !== me;
+}
+
+// "Play a game": a practice duel, no film at stake. Needs both on this page.
+function renderPlay(s) {
+  const other = partner();
+  const here = !!(other && other.present);
+  for (const b of document.querySelectorAll("[data-play]")) b.disabled = !here;
+  for (const h of document.querySelectorAll("[data-play-hint]")) {
+    h.hidden = here;
+    h.textContent = `${other ? other.name : "They"} isn't on this page yet. Open it together to play.`;
+  }
 }
 
 function renderChoosing(s) {
@@ -210,13 +222,16 @@ let drawnSeq = 0;        // the quickdraw round we already answered
 let tug = { seq: 0, count: 0, sentFinal: false, them: 0, timer: null };
 
 function renderDuel(s) {
-  if (s.state !== "duel" || !s.duel) return;
+  if (s.state !== "duel" || !s.duel) { renderPracticeOver(null); return; }
   const d = s.duel;
   const other = partner();
   $("score").textContent = `You ${d.wins[me] || 0} — ${d.wins[other && other.id] || 0} ${other ? other.name : ""}`;
-  $("duelTitle").textContent = `Duel: ${filmName(d.nominees[me])} vs ${filmName(other && d.nominees[other.id])}`;
+  $("duelTitle").textContent = s.practice
+    ? "Practice round 🎮"
+    : `Duel: ${filmName(d.nominees[me])} vs ${filmName(other && d.nominees[other.id])}`;
   const last = d.history[d.history.length - 1];
   $("lastRound").textContent = last ? describeOutcome(last) : "";
+  renderPracticeOver(s.practiceResult);
 
   const r = d.round;
   $("quickdraw").hidden = !r || r.game !== "quickdraw";
@@ -225,10 +240,26 @@ function renderDuel(s) {
     $("duelText").textContent = `Paused: waiting for ${d.paused.waitingFor.map(nameOf).join(" & ")} to come back (forfeit at ${new Date(d.paused.forfeitAt - offsetMs).toLocaleTimeString()}).`;
     return;
   }
-  if (!r) return;
+  if (!r) { if (s.practiceResult) $("duelText").textContent = ""; return; }
   $("duelText").textContent = `Round ${r.no}: ${r.game === "quickdraw" ? "Cinema Quickdraw. Tap the moment it flashes." : "Heart Tug-of-War. Tap as fast as you can for 10 s."}`;
   if (r.game === "quickdraw") setupQuickdraw(r);
   else setupTug(r);
+}
+
+let practiceTimer = null;
+function renderPracticeOver(res) {
+  clearInterval(practiceTimer);
+  $("practiceOver").hidden = !res;
+  if (!res) return;
+  const wins = res.winner === me ? "You win" : `${nameOf(res.winner)} wins`;
+  const pop = res.popcorn === me ? "You make" : `${nameOf(res.popcorn)} makes`;
+  $("practiceLine").textContent = `${wins} the duel! ${pop} the popcorn 🍿`;
+  const tickBack = () => {
+    const s = Math.max(0, Math.ceil((res.backAt - serverNow()) / 1000));
+    $("practiceBackIn").textContent = `Back in ${s} s…`;
+  };
+  tickBack();
+  practiceTimer = setInterval(tickBack, 500);
 }
 
 function describeOutcome(o) {
@@ -339,7 +370,10 @@ function labelInvite(people) {
   if (other) $("letsWatch").textContent = `Invite ${other.name} 🍿`;
 }
 $("ringAgain").onclick = () => send({ type: "night-call" });
-$("leave").onclick = () => send({ type: "night-leave" });
+$("leave").onclick = () => send(night && night.practice ? { type: "night-practice-stop" } : { type: "night-leave" });
+for (const b of document.querySelectorAll("[data-play]")) b.onclick = () => send({ type: "night-practice" });
+$("rematch").onclick = () => send({ type: "night-practice" });
+$("practiceBack").onclick = () => send({ type: "night-practice-stop" });
 $("doneBtn").onclick = () => send({ type: "night-done" });
 for (const b of document.querySelectorAll("[data-vote]")) {
   b.onclick = () => {
