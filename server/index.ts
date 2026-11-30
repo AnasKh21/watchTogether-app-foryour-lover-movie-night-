@@ -338,6 +338,17 @@ wss.on("connection", (ws, req) => {
   });
 });
 
+// A second `npm start` while one is already running: say so plainly.
+const onListenError = (err: NodeJS.ErrnoException) => {
+  if (err.code !== "EADDRINUSE") throw err;
+  console.error(`\nOur Cinema is already running on port ${PORT} (probably in the "Our Cinema server" tab).`);
+  console.error("  Restart it with the latest code:  npm run restart");
+  console.error("  Stop it:                          npm run stop\n");
+  process.exit(1);
+};
+server.on("error", onListenError);
+wss.on("error", onListenError);
+
 server.listen(PORT, HOST, () => {
   console.log(`Our Cinema on http://${HOST}:${PORT}  (media from ${MEDIA_DIR})`);
   console.log(`Phone logs → ${LOG_FILE}`);

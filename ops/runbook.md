@@ -33,6 +33,18 @@ then reopen Ubuntu. You only do this once.
 
 Check them: `docker compose -f ops/compose.yaml ps`. Something wrong: `docker compose -f ops/compose.yaml logs coturn` (or `jellyfin`).
 
+## Everyday commands
+
+| Command | What it does |
+|---|---|
+| `npm run restart` | (Re)starts the app with the latest code in its own "Our Cinema server" tab, after checking coturn, Jellyfin and Tailscale. Use this one. |
+| `npm run stop` | Stops the app (coturn and Jellyfin keep running). |
+| `npm start` | Runs the app in **this** window instead (Ctrl+C stops it). If it says "already running", use `npm run restart`. |
+| `npm run tickets` | Only prints both ticket links. |
+| `/test-setup` (in Claude) | Same as restart, and opens her seat in the Windows browser. |
+
+There is no build step: `npm start` runs the TypeScript directly, so restarting loads the latest code.
+
 ## Every movie night
 
 ```bash
