@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import {
   MAX_CANDIDATE_BYTES,
@@ -160,5 +162,65 @@ describe("routeSignal", () => {
 
   it("refuses a crowd: the call is exactly two people", () => {
     expect(routeSignal("own", [...two, { id: "third" }])).toBeNull();
+  });
+});
+
+// The browser half of the call (spike/call.js) is plain JS on a global. Its
+// pure helpers load fine in a bare VM context (no DOM, no WebRTC needed).
+describe("spike/call.js helpers", () => {
+  interface CallHelpers {
+    isPolite(a: string, b: string): boolean;
+    recoveryFor(pc: { signalingState: string; connectionState: string; hasRemoteDescription: boolean }, polite: boolean): string;
+    micWanted(state: unknown): boolean;
+    turnRefreshDelay(expiresAt: number, now: number): number;
+    candidateType(line: unknown): string | null;
+  }
+  const sandbox: { OurCall?: CallHelpers } = {};
+  runInNewContext(readFileSync(new URL("../../spike/call.js", import.meta.url), "utf8"), sandbox);
+  const call = sandbox.OurCall!;
+
+  it("gives exactly one polite side, the same whichever phone asks", () => {
+    for (const [a, b] of [["own", "her"], ["p1", "p2"], ["Zed", "abe"], ["x9", "x10"]] as const) {
+      expect(call.isPolite(a, b)).not.toBe(call.isPolite(b, a));
+    }
+    expect(call.isPolite("a", "b")).toBe(false); // first by id is impolite
+    expect(call.isPolite("b", "a")).toBe(true);
+  });
+
+  it("chooses a recovery: rebuild dead pcs, resend a pending offer, else restart ICE or wait", () => {
+    const pc = (signalingState: string, connectionState: string, hasRemoteDescription = true) => ({
+      signalingState,
+      connectionState,
+      hasRemoteDescription,
+    });
+    expect(call.recoveryFor(pc("stable", "failed"), false)).toBe("rebuild");
+    expect(call.recoveryFor(pc("stable", "closed"), true)).toBe("rebuild");
+    expect(call.recoveryFor(pc("closed", "closed"), true)).toBe("rebuild");
+    expect(call.recoveryFor(pc("have-local-offer", "connecting"), false)).toBe("resend-offer");
+    expect(call.recoveryFor(pc("stable", "disconnected"), true)).toBe("restart-ice");
+    expect(call.recoveryFor(pc("stable", "connected"), false)).toBe("restart-ice");
+    expect(call.recoveryFor(pc("stable", "new", false), true)).toBe("wait");
+    expect(call.recoveryFor(pc("stable", "new", false), false)).toBe("restart-ice");
+  });
+
+  it("wants the mic while whispering or open (paused), never while muted", () => {
+    expect(call.micWanted("whispering")).toBe(true);
+    expect(call.micWanted("open")).toBe(true);
+    expect(call.micWanted("muted")).toBe(false);
+    expect(call.micWanted(undefined)).toBe(false);
+  });
+
+  it("asks for a fresh relay pass 10 minutes early, never sooner than 5 s", () => {
+    const now = 1_000_000;
+    expect(call.turnRefreshDelay(now + 3_600_000, now)).toBe(3_000_000);
+    expect(call.turnRefreshDelay(now + 60_000, now)).toBe(5000);
+    expect(call.turnRefreshDelay(now - 1, now)).toBe(5000);
+  });
+
+  it("reads the candidate type from an ICE candidate line", () => {
+    expect(call.candidateType(CAND)).toBe("relay");
+    expect(call.candidateType("candidate:1 1 udp 2122260223 192.168.1.2 5000 typ host generation 0")).toBe("host");
+    expect(call.candidateType("")).toBeNull();
+    expect(call.candidateType(undefined)).toBeNull();
   });
 });
