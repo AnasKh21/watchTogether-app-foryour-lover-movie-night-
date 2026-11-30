@@ -125,19 +125,73 @@ function bufferedAhead() {
   return 0;
 }
 
+// ---------- loading a film: native HLS on iPhone/Safari, hls.js elsewhere ----------
+// Chrome/Edge on the PC claim "maybe" for HLS but fail (error 4), so any
+// non-Apple browser with MediaSource uses hls.js. Safari keeps its own player.
+let hls = null;
+let currentPrep = null;
+const isApple = /^Apple/.test(navigator.vendor || "");
+const useHlsJs = (url) => /\.m3u8($|\?)/.test(url) && !isApple && window.Hls && Hls.isSupported();
+
+function sourceFor(filmId) {
+  if (filmId === "apple") return APPLE;
+  if (/^[0-9a-f]{16}$/.test(filmId)) return `/films/${filmId}/master.m3u8`;
+  return sources[filmId] || null;
+}
+
+function loadSource(url, timeoutMs = 20000) {
+  return new Promise((resolve, reject) => {
+    if (hls) { hls.destroy(); hls = null; }
+    const ok = () => done();
+    const bad = () => done(new Error(`video error ${film.error ? film.error.code : "?"}`));
+    const t = setTimeout(() => done(new Error("timed out")), timeoutMs);
+    function done(err) {
+      clearTimeout(t);
+      film.removeEventListener("loadedmetadata", ok);
+      film.removeEventListener("error", bad);
+      if (err) reject(err); else resolve();
+    }
+    film.addEventListener("loadedmetadata", ok);
+    film.addEventListener("error", bad);
+    if (useHlsJs(url)) {
+      hls = new Hls({ enableWorker: true });
+      hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) done(new Error(`hls.js ${d.type}/${d.details}`)); });
+      hls.loadSource(url);
+      hls.attachMedia(film);
+    } else {
+      film.removeAttribute("src");
+      film.src = url;
+      film.load();
+    }
+  });
+}
+
 async function onPrepare({ prepareId, filmId, positionS }) {
   clearTimeout(playTimer);
+  currentPrep = prepareId;
+  const stale = () => currentPrep !== prepareId; // a newer prepare (e.g. another film) took over
+
   if (currentFilm !== filmId) {
-    currentFilm = filmId;
-    film.src = sources[filmId] || APPLE;
-    film.load();
-    await once(film, "loadedmetadata");
+    const url = sourceFor(filmId);
+    try {
+      if (!url) throw new Error("unknown film");
+      currentFilm = filmId;
+      await loadSource(url);
+    } catch (e) {
+      currentFilm = null;
+      log("film", "load-failed", { filmId, error: e.message, player: url && useHlsJs(url) ? "hls.js" : "native" });
+      $("filmStatus").textContent = `This screen can't load the film (${e.message}).`;
+      return; // no ack: the room shows "waiting for the other screen"
+    }
+    if (stale()) return;
+    log("film", "loaded", { filmId, player: useHlsJs(url) ? "hls.js" : "native" });
   }
   film.pause();
   if (Math.abs(film.currentTime - positionS) > 0.05) {
     film.currentTime = positionS;
-    await once(film, "seeked");
+    await Promise.race([once(film, "seeked"), sleep(5000)]);
   }
+  if (stale()) return;
   // iOS only buffers after a play attempt: nudge it muted, then stop.
   const wasMuted = film.muted;
   film.muted = true;
@@ -147,7 +201,11 @@ async function onPrepare({ prepareId, filmId, positionS }) {
   film.muted = wasMuted;
 
   const t0 = Date.now();
-  while (bufferedAhead() < 3 && Date.now() - t0 < 14000) await sleep(200);
+  while (bufferedAhead() < 3 && Date.now() - t0 < 14000) {
+    if (stale()) return;
+    await sleep(200);
+  }
+  if (stale()) return;
   send({ type: "ack", prepareId, bufferedAheadS: bufferedAhead() });
 }
 

@@ -100,7 +100,7 @@ function personFrom(req: IncomingMessage): Person | null {
 }
 
 async function writeLog(entry: ClientLogEntry): Promise<void> {
-  console.log(`[phone] ${entry.check} ${entry.event} ${entry.data === undefined ? "" : JSON.stringify(entry.data)}`);
+  console.log(`[${entry.by ?? "phone"}] ${entry.check} ${entry.event} ${entry.data === undefined ? "" : JSON.stringify(entry.data)}`);
   await fs.appendFile(LOG_FILE, JSON.stringify(entry) + "\n");
 }
 
@@ -193,7 +193,7 @@ async function handlePerson(req: IncomingMessage, res: ServerResponse, url: URL,
     const body = await readBody(req, MAX_LOG_BYTES);
     const parsed = body === null ? { ok: false as const, reason: "too-large" } : parseClientLog(body, Date.now());
     if (!parsed.ok) return void res.writeHead(400).end(parsed.reason);
-    await writeLog(parsed.entry);
+    await writeLog({ ...parsed.entry, by: me.name });
     return void res.writeHead(204).end();
   }
   if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(405).end();
@@ -203,6 +203,8 @@ async function handlePerson(req: IncomingMessage, res: ServerResponse, url: URL,
     const file = safeJoin(MEDIA_DIR, p.slice("/media".length));
     return file ? sendFile(req, res, file) : void res.writeHead(400).end();
   }
+  // hls.js plays the prepared films in browsers without native HLS (Chrome/Edge on the PC).
+  if (p === "/vendor/hls.min.js") return sendFile(req, res, path.join(ROOT, "node_modules", "hls.js", "dist", "hls.min.js"));
   const file = safeJoin(SPIKE_DIR, p === "/" ? "/index.html" : p);
   return file ? sendFile(req, res, file) : void res.writeHead(400).end();
 }
@@ -258,7 +260,10 @@ wss.on("connection", (ws, req) => {
   const reply = (m: ServerMessage) => ws.send(JSON.stringify(m));
   reply({ type: "hello", serverTime: Date.now(), you: me.id });
   const sendTurn = () => {
-    if (turnSecret && turnIp) reply({ type: "turn", ...turnCredentials(turnSecret, me.id, turnIp) });
+    // The PC test seat (plain http://localhost, no Tailscale) reaches coturn on loopback.
+    const proto = req.headers["x-forwarded-proto"];
+    const localSeat = !isSecureRequest(req.headers.host, Array.isArray(proto) ? proto[0] : proto);
+    if (turnSecret && turnIp) reply({ type: "turn", ...turnCredentials(turnSecret, me.id, localSeat ? "127.0.0.1" : turnIp) });
   };
   sendTurn();
   room.connect(me.id);
@@ -280,7 +285,7 @@ wss.on("connection", (ws, req) => {
     if (msg.type === "turn-refresh") return sendTurn();
     if (msg.type === "log") {
       const parsed = parseClientLog(JSON.stringify(msg), Date.now());
-      if (parsed.ok) await writeLog(parsed.entry);
+      if (parsed.ok) await writeLog({ ...parsed.entry, by: me.name });
       return;
     }
     room.handle(me.id, msg);

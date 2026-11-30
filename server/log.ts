@@ -6,6 +6,8 @@ const LABEL = /^[A-Za-z0-9_.:-]{1,32}$/;
 
 export interface ClientLogEntry {
   at: number;
+  /** who sent it (the person's name), added by the server */
+  by?: string;
   check: string;
   event: string;
   data?: unknown;
