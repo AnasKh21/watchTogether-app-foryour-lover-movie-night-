@@ -96,6 +96,7 @@ function onSnapshot(s) {
   $("leave").hidden = s.state === "idle" || s.state === "screening";
   $("leave").textContent = s.state === "lobby" ? "Cancel" : "Leave";
 
+  labelInvite(s.people);
   $("people").replaceChildren(...s.people.map((p) => {
     const c = document.createElement("span");
     c.className = "chip";
@@ -331,6 +332,12 @@ function drawRope() {
 
 // ---------- buttons ----------
 $("letsWatch").onclick = () => send({ type: "night-call" });
+// The invite button carries her name ("Invite Jinane 🍿"): the final design
+// turns it into tapping her profile.
+function labelInvite(people) {
+  const other = (people || []).find((p) => p.id !== me);
+  if (other) $("letsWatch").textContent = `Invite ${other.name} 🍿`;
+}
 $("ringAgain").onclick = () => send({ type: "night-call" });
 $("leave").onclick = () => send({ type: "night-leave" });
 $("doneBtn").onclick = () => send({ type: "night-done" });

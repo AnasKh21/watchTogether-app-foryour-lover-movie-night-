@@ -243,8 +243,8 @@ export function createNight(deps: NightDeps) {
     lastNotified.set(by, now());
     try {
       const r = deps.notify(to, {
-        title: `${nameOf(by)} wants to watch a film 🍿`,
-        body: "Come to the lobby",
+        title: `${nameOf(by)} wants to watch a film with you! 🍿`,
+        body: "Tap to join the lobby",
         url: "/night.html",
         tag: "lets-watch",
       });

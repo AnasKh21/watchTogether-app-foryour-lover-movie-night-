@@ -1,4 +1,4 @@
-.PHONY: check test typecheck start
+.PHONY: check test typecheck start e2e
 
 check: typecheck test
 
@@ -10,3 +10,6 @@ test:
 
 start:
 	npm start
+
+e2e:
+	npm run e2e

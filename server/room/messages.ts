@@ -48,6 +48,8 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case "pause":
       if (v.reason === undefined) return { type: "pause" };
       return typeof v.reason === "string" ? { type: "pause", reason: v.reason.slice(0, 60) } : null;
+    case "self-mute":
+      return typeof v.muted === "boolean" ? { type: "self-mute", muted: v.muted } : null;
     case "mic":
       return v.state === "whispering" || v.state === "muted" ? { type: "mic", state: v.state } : null;
     case "log":

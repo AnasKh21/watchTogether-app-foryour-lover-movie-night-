@@ -6,3 +6,5 @@ prepared/
 *.log
 .env
 .claude/worktrees/
+test-results/
+playwright-report/
