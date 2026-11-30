@@ -32,6 +32,11 @@ export interface RoomSnapshot {
   people: PersonView[];
 }
 
+/** Camera-call signalling, forwarded as-is to the other person (perfect negotiation). */
+export type SignalData =
+  | { description: { type: "offer" | "answer"; sdp: string } }
+  | { candidate: { candidate: string; sdpMid: string | null; sdpMLineIndex: number | null } };
+
 export type ClientMessage =
   | { type: "log"; check: string; event: string; data?: unknown }
   | { type: "ping"; clientSentAt: number }
@@ -43,7 +48,8 @@ export type ClientMessage =
   | { type: "pause"; reason?: string }
   | { type: "ready" }
   | { type: "mic"; state: "whispering" | "muted" }
-  | { type: "turn-refresh" };
+  | { type: "turn-refresh" }
+  | { type: "signal"; data: SignalData };
 
 export type ServerMessage =
   | { type: "hello"; serverTime: number; you: string }
@@ -52,6 +58,7 @@ export type ServerMessage =
   | { type: "prepare"; prepareId: string; filmId: string; positionS: number }
   | { type: "play"; positionS: number; atServerTime: number }
   | { type: "seek"; toPositionS: number }
+  | { type: "signal"; from: string; data: SignalData }
   /** Short-lived relay pass for the camera call (eng review: relay-only ICE). */
   | {
       type: "turn";
