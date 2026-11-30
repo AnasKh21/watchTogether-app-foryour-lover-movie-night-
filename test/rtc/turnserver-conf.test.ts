@@ -41,6 +41,9 @@ describe("renderTurnserverConf", () => {
   it("listens on 3478 at the Tailscale IP and relays from it", () => {
     expect(l).toContain("listening-port=3478");
     expect(l).toContain("listening-ip=100.101.102.103");
+    // the PC test seat (Windows browser, no Tailscale) reaches the relay on loopback
+    expect(l).toContain("listening-ip=127.0.0.1");
+    expect(l).toContain("relay-ip=100.101.102.103");
     expect(l).toContain("relay-ip=100.101.102.103");
     expect(l).toContain("external-ip=100.101.102.103");
     expect(l).toContain("min-port=49160");
@@ -54,8 +57,9 @@ describe("renderTurnserverConf", () => {
     expect(l.some((x) => /^(user|lt-cred-mech)\b/.test(x))).toBe(false);
   });
 
-  it("has fingerprint, no-cli, no-multicast-peers and no TLS", () => {
-    for (const k of ["fingerprint", "no-cli", "no-multicast-peers", "no-tls", "no-dtls"]) expect(l).toContain(k);
+  it("has fingerprint, no-multicast-peers and no TLS (no-cli is deprecated in coturn 4.19)", () => {
+    for (const k of ["fingerprint", "no-multicast-peers", "no-tls", "no-dtls"]) expect(l).toContain(k);
+    expect(l).not.toContain("no-cli");
     expect(l.some((x) => /^(cert|pkey|tls-listening-port)=/.test(x))).toBe(false);
   });
 
