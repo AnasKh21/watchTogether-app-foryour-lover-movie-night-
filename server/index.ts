@@ -15,8 +15,10 @@ import {
   buildInvite,
   createIdentity,
   emptyIdentityData,
+  isSecureRequest,
   parseCookies,
   TOKEN_COOKIE,
+  tokenCookie,
   type IdentityData,
   type Person,
 } from "./identity.js";
@@ -36,7 +38,6 @@ const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 const PORT = Number(process.env.PORT ?? 8080);
 const HOST = process.env.HOST ?? "127.0.0.1";
 const MEDIA_EXT = new Set([".mp4", ".m4v", ".mov", ".m3u8"]);
-const COOKIE_MAX_AGE_S = 400 * 24 * 3600;
 
 // ---------- state ----------
 mkdirSync(DATA_DIR, { recursive: true });
@@ -69,8 +70,9 @@ function publicUrl(req?: IncomingMessage): string {
 
 const joinUrl = (p: Person, req?: IncomingMessage) => `${publicUrl(req)}/join/${encodeURIComponent(p.token)}`;
 
-function tokenCookie(p: Person): string {
-  return `${TOKEN_COOKIE}=${encodeURIComponent(p.token)}; Path=/; Max-Age=${COOKIE_MAX_AGE_S}; HttpOnly; Secure; SameSite=Lax`;
+function cookieFor(p: Person, req: IncomingMessage): string {
+  const proto = req.headers["x-forwarded-proto"];
+  return tokenCookie(p.token, isSecureRequest(req.headers.host, Array.isArray(proto) ? proto[0] : proto));
 }
 
 function personFrom(req: IncomingMessage): Person | null {
@@ -98,7 +100,7 @@ async function handlePublic(req: IncomingMessage, res: ServerResponse, url: URL)
   if (p.startsWith("/join/")) {
     const who = identity.authenticate(decodeURIComponent(p.slice("/join/".length)));
     if (!who) return sendHtml(res, 404, badTicketPage()), true;
-    sendHtml(res, 200, ticketPage(who, identity.partnerOf(who)), { "Set-Cookie": tokenCookie(who) });
+    sendHtml(res, 200, ticketPage(who, identity.partnerOf(who), url.searchParams.get("next")), { "Set-Cookie": cookieFor(who, req) });
     return true;
   }
   if (p.startsWith("/manifest/") && p.endsWith(".webmanifest")) {
@@ -113,7 +115,7 @@ async function handlePublic(req: IncomingMessage, res: ServerResponse, url: URL)
     const body = await readJson(req);
     const result = identity.redeemPairCode(typeof body?.code === "string" ? body.code : "");
     if (!result.ok) return sendJson(res, result.reason === "locked" ? 429 : 400, { error: result.reason }), true;
-    sendJson(res, 200, { name: result.person.name }, { "Set-Cookie": tokenCookie(result.person) });
+    sendJson(res, 200, { name: result.person.name }, { "Set-Cookie": cookieFor(result.person, req) });
     return true;
   }
   if (p === "/icon.svg") {

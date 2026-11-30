@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { accessFor, buildInvite, createIdentity, emptyIdentityData, parseCookies, PAIR_MAX_FAILURES, PAIR_WINDOW_MS } from "../server/identity.js";
+import { safeNext } from "../server/pages.js";
+import { accessFor, buildInvite, createIdentity, emptyIdentityData, isSecureRequest, parseCookies, PAIR_MAX_FAILURES, PAIR_WINDOW_MS, tokenCookie } from "../server/identity.js";
 
 function setup(startMs = 1_000_000) {
   let now = startMs;
@@ -158,5 +159,43 @@ describe("parseCookies", () => {
   it("reads the token cookie among others", () => {
     expect(parseCookies("a=1; oc_token=xyz; b=2").oc_token).toBe("xyz");
     expect(parseCookies(undefined)).toEqual({});
+  });
+});
+
+// The PC test link is plain http://localhost: a cookie marked Secure is
+// dropped there, so the ticket "doesn't stick". Secure only over HTTPS.
+describe("ticket cookie", () => {
+  it("is Secure on the Tailscale HTTPS address", () => {
+    expect(isSecureRequest("desktop-aglkolu.tail611980.ts.net", undefined)).toBe(true);
+    expect(tokenCookie("abc", true)).toContain("; Secure");
+  });
+
+  it("is not Secure on localhost over plain http", () => {
+    expect(isSecureRequest("localhost:8080", undefined)).toBe(false);
+    expect(isSecureRequest("127.0.0.1:8080", undefined)).toBe(false);
+    expect(tokenCookie("abc", false)).not.toContain("Secure");
+  });
+
+  it("trusts an https forwarded protocol", () => {
+    expect(isSecureRequest("localhost:8080", "https")).toBe(true);
+  });
+
+  it("is HttpOnly, long-lived and scoped to the whole app", () => {
+    const c = tokenCookie("a b", true);
+    expect(c).toMatch(/^oc_token=a%20b; Path=\/; Max-Age=\d+; HttpOnly; SameSite=Lax; Secure$/);
+  });
+});
+
+describe("safeNext (where the ticket page continues to)", () => {
+  it.each([
+    ["/sync.html", "/sync.html"],
+    ["/", "/"],
+    [null, "/"],
+    ["https://evil.example", "/"],
+    ["//evil.example", "/"],
+    ["/x?y=<script>", "/"],
+    ["javascript:alert(1)", "/"],
+  ])("%s → %s", (input, expected) => {
+    expect(safeNext(input)).toBe(expected);
   });
 });
