@@ -21,6 +21,8 @@ export interface PersonView {
   connected: boolean;
   away: boolean;
   mic: MicState;
+  /** the mute button: my mic stays off when the film pauses */
+  selfMuted: boolean;
   ready: boolean;
 }
 
@@ -52,6 +54,7 @@ export type ClientMessage =
   | { type: "ready" }
   | { type: "mic"; state: "whispering" | "muted" }
   | { type: "turn-refresh" }
+  | { type: "self-mute"; muted: boolean }
   | { type: "signal"; data: SignalData }
   | NightClientMessage;
 

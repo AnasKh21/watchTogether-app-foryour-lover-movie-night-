@@ -282,3 +282,44 @@ describe("absent partner", () => {
     expect(snap.room.filmId).toBe("f1");
   });
 });
+
+describe("self-mute (the mute button)", () => {
+  it("keeps my mic off when the film pauses, while the other's opens", () => {
+    startPlaying();
+    room.handle(ME, { type: "self-mute", muted: true });
+    room.handle(HER, { type: "pause" });
+    const people = room.snapshot().people;
+    expect(people.map((p) => p.mic)).toEqual(["muted", "open"]);
+    expect(people.find((p) => p.id === ME)?.selfMuted).toBe(true);
+  });
+
+  it("unmuting during a pause opens my mic again; muting closes it", () => {
+    startPlaying();
+    room.handle(HER, { type: "pause" });
+    room.handle(ME, { type: "self-mute", muted: true });
+    expect(room.snapshot().people.find((p) => p.id === ME)?.mic).toBe("muted");
+    room.handle(ME, { type: "self-mute", muted: false });
+    expect(room.snapshot().people.find((p) => p.id === ME)?.mic).toBe("open");
+  });
+
+  it("still lets me hold whisper on purpose while muted", () => {
+    startPlaying();
+    room.handle(ME, { type: "self-mute", muted: true });
+    room.handle(ME, { type: "mic", state: "whispering" });
+    expect(room.snapshot().people.find((p) => p.id === ME)?.mic).toBe("whispering");
+  });
+
+  it("stays muted across a resume and the next pause", () => {
+    const play = startPlaying();
+    room.handle(ME, { type: "self-mute", muted: true });
+    now = play.atServerTime + 5000;
+    room.handle(HER, { type: "pause" });
+    room.handle(ME, { type: "ready" });
+    room.handle(HER, { type: "ready" });
+    const prep = last(ME, "prepare")!;
+    room.handle(ME, { type: "ack", prepareId: prep.prepareId, bufferedAheadS: 5 });
+    room.handle(HER, { type: "ack", prepareId: prep.prepareId, bufferedAheadS: 5 });
+    room.handle(HER, { type: "pause" });
+    expect(room.snapshot().people.find((p) => p.id === ME)?.mic).toBe("muted");
+  });
+});

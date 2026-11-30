@@ -34,6 +34,7 @@ interface Member {
   away: boolean;
   lastSeenAt: number;
   mic: MicState;
+  selfMuted: boolean;
   ready: boolean;
   bufferedAheadS: number | null;
   seekLatencyMs: number;
@@ -64,6 +65,7 @@ export function createRoom(deps: RoomDeps) {
         away: false,
         lastSeenAt: now(),
         mic: "muted",
+        selfMuted: false,
         ready: false,
         bufferedAheadS: null,
         seekLatencyMs: DEFAULT_SEEK_LATENCY_MS,
@@ -87,7 +89,7 @@ export function createRoom(deps: RoomDeps) {
   function snapshot(): RoomSnapshot {
     const people: PersonView[] = deps.people().map((p) => {
       const m = member(p.id);
-      return { id: p.id, name: p.name, connected: m.connected, away: m.away, mic: m.mic, ready: m.ready };
+      return { id: p.id, name: p.name, connected: m.connected, away: m.away, mic: m.mic, selfMuted: m.selfMuted, ready: m.ready };
     });
     return {
       state,
@@ -142,7 +144,7 @@ export function createRoom(deps: RoomDeps) {
     pause = { by, reason };
     hold = null;
     for (const m of members.values()) {
-      m.mic = "open";
+      m.mic = m.selfMuted ? "muted" : "open";
       m.ready = false;
     }
     publish();
@@ -226,6 +228,13 @@ export function createRoom(deps: RoomDeps) {
         m.ready = true;
         publish();
         if (present().length > 0 && present().every((p) => member(p.id).ready)) prepare(anchor.positionS);
+        return;
+
+      case "self-mute":
+        m.selfMuted = msg.muted;
+        // During a pause the mute button opens/closes the mic right away.
+        if (state === "paused") m.mic = msg.muted ? "muted" : "open";
+        publish();
         return;
 
       case "mic":

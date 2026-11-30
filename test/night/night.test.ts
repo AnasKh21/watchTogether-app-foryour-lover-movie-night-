@@ -217,7 +217,7 @@ describe("Let's watch: idle → lobby, with a push for the other", () => {
     expect(state()).toBe("lobby");
     expect(lastSnap(ME)).toMatchObject({ state: "lobby", calledBy: ME, nightId: "n1" });
     expect(notified).toEqual([
-      { to: HER, n: { title: "Anas wants to watch a film 🍿", body: "Come to the lobby", url: "/night.html", tag: "lets-watch" } },
+      { to: HER, n: { title: "Anas wants to watch a film with you! 🍿", body: "Tap to join the lobby", url: "/night.html", tag: "lets-watch" } },
     ]);
   });
 
@@ -225,7 +225,7 @@ describe("Let's watch: idle → lobby, with a push for the other", () => {
     join(HER);
     call(HER);
     expect(snap(HER).calledBy).toBe(HER);
-    expect(notified[0]).toMatchObject({ to: ME, n: { title: "Lina wants to watch a film 🍿" } });
+    expect(notified[0]).toMatchObject({ to: ME, n: { title: "Lina wants to watch a film with you! 🍿" } });
   });
 
   it("doesn't notify again for a second call by the same person within 60 s", () => {

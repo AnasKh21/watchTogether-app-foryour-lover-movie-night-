@@ -281,9 +281,12 @@ function onSnapshot(r) {
   $("pauseBtn").hidden = r.state === "paused" || r.state === "ended" || r.state === "idle";
   $("readyBtn").hidden = r.state !== "paused";
   $("readyBtn").textContent = mePerson && mePerson.ready ? "Waiting for the other…" : "I'm ready";
+  const muted = !!(mePerson && mePerson.selfMuted);
+  $("muteBtn").setAttribute("aria-pressed", String(muted));
+  $("muteBtn").textContent = muted ? "🔇 Muted" : "🎤 Mic on";
 
   $("people").textContent = r.people
-    .map((p) => `${p.id === me ? "You" : p.name}: ${p.connected ? (p.away ? "away" : "here") : "not connected"}, mic ${p.mic}${p.ready ? ", ready" : ""}`)
+    .map((p) => `${p.id === me ? "You" : p.name}: ${p.connected ? (p.away ? "away" : "here") : "not connected"}, mic ${p.mic}${p.selfMuted ? " (muted)" : ""}${p.ready ? ", ready" : ""}`)
     .join("\n");
 
   const key = `${r.state}:${r.pause && r.pause.reason}:${other && other.away}`;
@@ -321,6 +324,10 @@ $("start").onclick = async () => {
     return loadFilms();
   }
   send({ type: "start", filmId: $("source").value, positionS: 0 });
+};
+$("muteBtn").onclick = () => {
+  const mePerson = room && room.people.find((p) => p.id === me);
+  send({ type: "self-mute", muted: !(mePerson && mePerson.selfMuted) });
 };
 $("pauseBtn").onclick = () => send({ type: "pause", reason: $("reason").value.trim() || undefined });
 $("readyBtn").onclick = () => { film.play().then(() => film.pause()).catch(() => {}); send({ type: "ready" }); };

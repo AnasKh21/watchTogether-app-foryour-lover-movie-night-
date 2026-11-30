@@ -17,6 +17,8 @@ describe("parseClientMessage", () => {
     [{ type: "pause", reason: "snack break" }],
     [{ type: "ready" }],
     [{ type: "turn-refresh" }],
+    [{ type: "self-mute", muted: true }],
+    [{ type: "self-mute", muted: false }],
     [{ type: "mic", state: "whispering" }],
     [{ type: "mic", state: "muted" }],
     [{ type: "log", check: "S1", event: "answer", data: { a: 1 } }],
@@ -34,6 +36,7 @@ describe("parseClientMessage", () => {
     ["absurd seek latency", JSON.stringify({ type: "report", positionS: 1, bufferedAheadS: 1, seekLatencyMs: 600_000 })],
     ["huge film id", JSON.stringify({ type: "start", filmId: "x".repeat(200) })],
     ["array", JSON.stringify([1, 2])],
+    ["self-mute without a boolean", JSON.stringify({ type: "self-mute", muted: "yes" })],
   ])("rejects %s", (_label, raw) => {
     expect(parseClientMessage(raw)).toBeNull();
   });

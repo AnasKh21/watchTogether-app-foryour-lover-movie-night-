@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["server", "shared", "test"]
+  "include": ["server", "shared", "test", "e2e", "playwright.config.ts"]
 }
