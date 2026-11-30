@@ -27,6 +27,7 @@ import { createRoom } from "./room/room.js";
 import { turnCredentials } from "./rtc/turn.js";
 import { MAX_SIGNAL_MESSAGE_BYTES, parseSignalMessage, routeSignal } from "./rtc/signal.js";
 import { createLibrary } from "./library/library.js";
+import { createNotify } from "./notify/notify.js";
 import { bitrateCapBps } from "./prep/bitrate.js";
 import { parseClientMessage } from "./room/messages.js";
 import { badTicketPage, ICON_SVG, manifest, settingsPage, setupPage, ticketPage, whoPage } from "./pages.js";
@@ -75,6 +76,15 @@ const library = createLibrary({
   capBps: () => bitrateCapBps(uploadMbps * 1_000_000),
 });
 library.connect().catch((err: Error) => console.error(`[library] Jellyfin not ready yet (retried on demand): ${err.message}`));
+// iPhone notifications (Web Push). The VAPID subject is the app's own https
+// address (Apple rejects some mailto: subjects); keys live in data/vapid.json.
+const appUrl = process.env.PUBLIC_URL ?? config.publicUrl;
+const notify = createNotify({
+  vapidFile: path.join(DATA_DIR, "vapid.json"),
+  pushFile: path.join(DATA_DIR, "push.json"),
+  swFile: path.join(SPIKE_DIR, "sw.js"),
+  subject: appUrl?.startsWith("https://") ? appUrl : undefined,
+});
 const sweepRetention = () => library.sweepRetention().catch((err: unknown) => console.error("[library] retention sweep failed", err));
 setInterval(sweepRetention, 60 * 60_000).unref();
 void sweepRetention();
@@ -153,6 +163,7 @@ async function handlePublic(req: IncomingMessage, res: ServerResponse, url: URL)
 async function handlePerson(req: IncomingMessage, res: ServerResponse, url: URL, me: Person): Promise<void> {
   const p = url.pathname;
   if (await library.handle(req, res, url)) return;
+  if (await notify.handle(req, res, url, me)) return;
 
   if (p === "/setup") {
     return sendHtml(res, 200, setupPage(me, identity.partnerOf(me), identity.data().shareLink, joinUrl(me, req)));
