@@ -311,7 +311,11 @@ function onSnapshot(r) {
 const nameOf = (r, id) => (id === me ? "you" : (r.people.find((p) => p.id === id) || {}).name || "someone");
 
 // ---------- reports + heartbeat ----------
-setInterval(() => send({ type: "beat" }), 2000);
+// "Still here" every second: the room calls someone away after 4 s of silence
+// (AWAY_AFTER_MS), so four beats must be lost in a row, not two (two late beats
+// on a busy device used to pause the film for both). test/room/beat.test.ts checks it.
+const BEAT_INTERVAL_MS = 1000;
+setInterval(() => send({ type: "beat" }), BEAT_INTERVAL_MS);
 setInterval(() => {
   if (!room || room.state !== "playing" || film.paused) return;
   const msg = { type: "report", positionS: film.currentTime, bufferedAheadS: bufferedAhead() };

@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { openSeats } from "./seats.js";
+import { localFilm, openSeats } from "./seats.js";
 
 const state = (p: import("@playwright/test").Page) => p.locator("#state");
 
 async function bothPlaying(browser: import("@playwright/test").Browser) {
   const seats = await openSeats(browser, "/sync.html");
-  await seats.me.selectOption("#source", "apple");
+  await seats.me.selectOption("#source", await localFilm(seats.me));
   await seats.me.click("#start");
   await expect(state(seats.me)).toHaveText("Playing together", { timeout: 30_000 });
   await expect(state(seats.her)).toHaveText("Playing together", { timeout: 30_000 });

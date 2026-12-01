@@ -29,3 +29,16 @@ export async function openSeats(browser: Browser, page: string): Promise<Seats> 
   };
   return { me, her, logs };
 }
+
+/**
+ * A film served locally by the laptop (prepared in the library), so tests
+ * don't depend on internet speed. Falls back to Apple's online sample only
+ * when no film is prepared yet.
+ */
+export async function localFilm(page: Page): Promise<string> {
+  await page.waitForFunction(() => document.querySelectorAll("#source option").length > 1, null, { timeout: 15_000 }).catch(() => {});
+  const ready = await page.$$eval("#source option[data-lib]", (os) =>
+    os.filter((o) => o.textContent?.includes("ready")).map((o) => (o as HTMLOptionElement).value),
+  );
+  return ready[0] ?? "apple";
+}
