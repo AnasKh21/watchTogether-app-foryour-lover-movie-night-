@@ -525,15 +525,17 @@ export function createNight(deps: NightDeps) {
   }
 
   // ---------- practice duel ----------
-  /** Start a practice duel (idle/lobby, both here), or a rematch once one is over. */
+  /** Start a practice duel (idle/lobby/screening, both here), or a rematch once one is over. */
   function startPractice(): boolean {
     if (!bothPresent()) return false;
     if (practice) {
       if (!practice.result) return false; // already playing
       practice.result = null;
     } else {
-      if (state !== "idle" && state !== "lobby") return false;
-      practice = { from: state, nightId, calledBy, result: null };
+      // Also while a film night is on: the film lives in the room and isn't
+      // touched; afterwards the evening page is back to plain idle.
+      if (state !== "idle" && state !== "lobby" && state !== "screening") return false;
+      practice = { from: state === "lobby" ? "lobby" : "idle", nightId, calledBy, result: null };
     }
     startDuel({});
     return true;

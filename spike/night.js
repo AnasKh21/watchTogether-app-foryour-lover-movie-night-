@@ -113,9 +113,14 @@ function onSnapshot(s) {
   renderDuel(s);
   renderTicket(s);
 
+  // Go to the theatre only when the curtain opens while this page is open,
+  // not every time the page is opened during a film (that trapped people out
+  // of the evening page: no Invite, no Play a game).
   if (s.state === "curtain") setTimeout(goToScreen, 1500);
-  if (s.state === "screening") goToScreen();
+  if (s.state === "screening" && prevState === "curtain") goToScreen();
+  prevState = s.state;
 }
+let prevState = null;
 
 function goToScreen() {
   if (leaving) return;
@@ -372,6 +377,7 @@ function labelInvite(people) {
 $("ringAgain").onclick = () => send({ type: "night-call" });
 $("leave").onclick = () => send(night && night.practice ? { type: "night-practice-stop" } : { type: "night-leave" });
 for (const b of document.querySelectorAll("[data-play]")) b.onclick = () => send({ type: "night-practice" });
+for (const b of document.querySelectorAll("[data-new-evening]")) b.onclick = () => send({ type: "night-call" });
 $("rematch").onclick = () => send({ type: "night-practice" });
 $("practiceBack").onclick = () => send({ type: "night-practice-stop" });
 $("doneBtn").onclick = () => send({ type: "night-done" });
