@@ -3,6 +3,26 @@ import { openSeats } from "./seats.js";
 
 const step = (p: Page) => p.evaluate(() => document.querySelector<HTMLElement>("section[data-step].on")?.dataset.step ?? "?");
 
+// First: the evening test below ends in a screening, which sends the night page to /sync.html.
+test("practice duel: Play a game → a round on both → Stop goes back to idle", async ({ browser }) => {
+  const { me, her, logs } = await openSeats(browser, "/night.html");
+  const play = me.locator('section[data-step="idle"] [data-play]');
+  await expect(play).toBeVisible();
+  await expect(play).toBeEnabled({ timeout: 20_000 }); // she is on the page too
+  await play.click();
+  for (const p of [me, her]) {
+    await expect.poll(() => step(p), { timeout: 20_000 }).toBe("duel");
+    await expect(p.locator("#duelTitle")).toContainText("Practice round");
+    await expect(p.locator("#quickdraw:visible, #tug:visible")).toBeVisible();
+  }
+  await her.click("#leave"); // "Stop"
+  await expect.poll(() => step(me), { timeout: 20_000 }).toBe("idle");
+  await expect.poll(() => step(her), { timeout: 20_000 }).toBe("idle");
+  expect(logs().some((e) => e.check === "night" && e.data?.practice === true)).toBe(true);
+  await me.context().close();
+  await her.context().close();
+});
+
 test("the whole evening: invite → choosing → swipe yes → curtain → playing on both", async ({ browser }) => {
   const { me, her, logs } = await openSeats(browser, "/night.html");
   await expect(me.locator("#letsWatch")).toBeVisible();

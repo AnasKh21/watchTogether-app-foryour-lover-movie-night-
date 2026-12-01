@@ -10,6 +10,8 @@ describe("parseNightMessage", () => {
     [{ type: "night-call" }],
     [{ type: "night-leave" }],
     [{ type: "night-done" }],
+    [{ type: "night-practice" }],
+    [{ type: "night-practice-stop" }],
     [{ type: "night-vote", filmId: "0123456789abcdef", vote: "no" }],
     [{ type: "night-vote", filmId: "f1", vote: "yes" }],
     [{ type: "night-vote", filmId: "f1", vote: "cuddle" }],
@@ -24,6 +26,7 @@ describe("parseNightMessage", () => {
 
   it("drops extra fields", () => {
     expect(parseNightMessage(JSON.stringify({ type: "night-call", by: "her" }))).toEqual({ type: "night-call" });
+    expect(parseNightMessage(JSON.stringify({ type: "night-practice", winner: "me" }))).toEqual({ type: "night-practice" });
   });
 
   it.each([
@@ -31,6 +34,8 @@ describe("parseNightMessage", () => {
     ["an array", "[]"],
     ["a room message", JSON.stringify({ type: "start", filmId: "f1" })],
     ["unknown type", JSON.stringify({ type: "night-cheat" })],
+    ["practice in the wrong case", JSON.stringify({ type: "Night-Practice" })],
+    ["practice as a string", JSON.stringify("night-practice")],
     ["vote without film", JSON.stringify({ type: "night-vote", vote: "yes" })],
     ["vote with a bad film id", JSON.stringify({ type: "night-vote", filmId: "../etc", vote: "yes" })],
     ["unknown vote", JSON.stringify({ type: "night-vote", filmId: "f1", vote: "maybe" })],

@@ -46,6 +46,9 @@
   .progress { height: 10px; border-radius: 5px; background: var(--ink-2); overflow: hidden; margin: 8px 0; }
   .progress i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .4s ease; }
   .popcorn { font: 400 1.4rem var(--display); text-align: center; margin: 12px 0; }
+  .play { width: 100%; font: 400 1.2rem var(--display); padding: .8em; border-radius: 18px; }
+  .play:disabled { opacity: .5; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .hint { color: var(--muted); }
   #log { white-space: pre-wrap; font-size: .75rem; color: var(--muted); max-height: 9rem; overflow: auto; }
 </style>
@@ -66,6 +69,8 @@
   <section data-step="idle" class="card stack">
     <p>Nothing planned yet.</p>
     <button id="letsWatch" type="button" class="big primary">Let's watch 🍿</button>
+    <button type="button" class="play" data-play>Play a game 🎮</button>
+    <p class="hint" data-play-hint hidden></p>
   </section>
 
   <!-- lobby -->
@@ -73,6 +78,8 @@
     <h2 id="lobbyTitle">Lobby</h2>
     <p id="lobbyText" class="hint"></p>
     <button id="ringAgain" type="button" class="ghost">Ring again</button>
+    <button type="button" class="play" data-play>Play a game 🎮</button>
+    <p class="hint" data-play-hint hidden></p>
   </section>
 
   <!-- choosing: Film Match -->
@@ -113,6 +120,14 @@
       <button id="tapArea" type="button" disabled>Tap tap tap ♥</button>
     </div>
     <p id="lastRound" class="hint"></p>
+    <div id="practiceOver" hidden>
+      <p id="practiceLine" class="popcorn"></p>
+      <div class="row2">
+        <button id="rematch" type="button" class="primary">Rematch</button>
+        <button id="practiceBack" type="button" class="ghost">Back</button>
+      </div>
+      <p id="practiceBackIn" class="hint"></p>
+    </div>
   </section>
 
   <!-- ticket / curtain -->
