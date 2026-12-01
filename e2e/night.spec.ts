@@ -45,3 +45,14 @@ test("the whole evening: invite → choosing → swipe yes → curtain → playi
   await expect(her.locator("#state")).toHaveText("Playing together", { timeout: 45_000 });
   expect(logs().some((e) => e.check === "night")).toBe(true);
 });
+
+test("the evening page and its Play a game button are reachable from the other pages", async ({ browser }) => {
+  const { me } = await openSeats(browser, "/sync.html");
+  await me.click('a[href="/night.html"]');
+  await expect(me).toHaveURL(/night\.html/);
+  await expect(me.locator("[data-play]:visible").first()).toBeVisible();
+  await me.goto("/settings");
+  await expect(me.locator('a[href="/night.html"]')).toBeVisible();
+  await me.goto("/");
+  await expect(me.locator('a[href="/night.html"]')).toBeVisible();
+});

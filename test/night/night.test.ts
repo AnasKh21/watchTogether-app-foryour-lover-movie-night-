@@ -903,6 +903,24 @@ describe("ticket: prepare, then the curtain", () => {
     expect(screened).toEqual([a]);
   });
 
+  it("a practice game is allowed while a film night is on, and returns to the plain evening", async () => {
+    const a = await toTicket();
+    prep.set(a, { prepState: "ready", progress: null });
+    advance(500);
+    leavePage(ME);
+    advance(CURTAIN_MS);
+    expect(state()).toBe("screening");
+    // both come back to the evening page later and want a game
+    join(ME);
+    join(HER);
+    practice(ME);
+    expect(state()).toBe("duel");
+    expect(snap(ME).practice).toBe(true);
+    stopPractice(ME);
+    expect(state()).toBe("idle"); // the film itself lives in the room, untouched
+    expect(screened).toEqual([a]);
+  });
+
   it("an already-ready film goes straight to the curtain", async () => {
     catalogue = [film(1, "ready")];
     prep.set("f01", { prepState: "ready", progress: null });

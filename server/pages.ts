@@ -124,7 +124,7 @@ export function settingsPage(person: Person, partner: Person | null, partnerCode
   <p id="notifyHint" class="hint" role="status"></p>
 </section>
 ${restart}
-<div class="row"><a class="button" href="/">Back to the cinema</a>${setup}</div>
+<div class="row"><a class="button" href="/night.html">🍿 Evening &amp; games</a><a class="button ghost" href="/">Back to the cinema</a>${setup}</div>
 <script src="/notify.js"></script>
 <script>
   if (window.OurNotify) OurNotify.subscribeButton(document.getElementById("notifyBtn"), { hint: document.getElementById("notifyHint") });
