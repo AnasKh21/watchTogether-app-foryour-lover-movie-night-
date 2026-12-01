@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { openSeats } from "./seats.js";
+import { localFilm, openSeats } from "./seats.js";
 
 const state = (p: import("@playwright/test").Page) => p.locator("#state");
 
 test("start, pause with a reason, both ready, resume: always together", async ({ browser }) => {
   const { me, her } = await openSeats(browser, "/sync.html");
-  await me.selectOption("#source", "apple");
+  await me.selectOption("#source", await localFilm(me));
   await me.click("#start");
   await expect(state(me)).toHaveText("Playing together", { timeout: 30_000 });
   await expect(state(her)).toHaveText("Playing together", { timeout: 30_000 });
@@ -39,7 +39,7 @@ test("switching to another film keeps both screens together", async ({ browser }
 
 test("the mute button keeps my mic off during a pause and shows it to her", async ({ browser }) => {
   const { me, her } = await openSeats(browser, "/sync.html");
-  await me.selectOption("#source", "apple");
+  await me.selectOption("#source", await localFilm(me));
   await me.click("#start");
   await expect(state(me)).toHaveText("Playing together", { timeout: 30_000 });
   await me.click("#muteBtn");

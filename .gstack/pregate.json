@@ -1,0 +1,53 @@
+{
+  "$schema": "https://github.com/garrytan/gstack/blob/main/docs/pregate.md#pregate-v1",
+  "dependencies": {
+    "spike/index.html": [
+      "e2e/night.spec.ts"
+    ],
+    "spike/night.html": [
+      "e2e/night.spec.ts",
+      "test/night/night.test.ts"
+    ],
+    "spike/night.js": [
+      "e2e/night.spec.ts",
+      "test/night/night.test.ts"
+    ],
+    "spike/sync.html": [
+      "e2e/sync.spec.ts",
+      "e2e/recovery.spec.ts"
+    ],
+    "spike/sync.js": [
+      "test/room/beat.test.ts",
+      "e2e/sync.spec.ts",
+      "e2e/recovery.spec.ts",
+      "e2e/call.spec.ts"
+    ],
+    "spike/call.js": [
+      "e2e/call.spec.ts",
+      "test/rtc/signal.test.ts"
+    ],
+    "spike/notify.js": [
+      "test/notify/browser-scripts.test.ts"
+    ],
+    "spike/sw.js": [
+      "test/notify/browser-scripts.test.ts"
+    ],
+    "spike/style.css": [
+      "e2e/recovery.spec.ts",
+      "e2e/night.spec.ts"
+    ],
+    "server/pages.ts": [
+      "test/identity.test.ts",
+      "e2e/night.spec.ts"
+    ],
+    "server/index.ts": [
+      "e2e/sync.spec.ts",
+      "e2e/recovery.spec.ts",
+      "e2e/night.spec.ts",
+      "e2e/call.spec.ts"
+    ],
+    "ops/run.sh": [
+      "e2e/recovery.spec.ts"
+    ]
+  }
+}
