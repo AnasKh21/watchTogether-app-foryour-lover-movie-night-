@@ -6,6 +6,7 @@
 # Windows only forgets the request when the PowerShell loop ends, so the loop
 # runs while a flag file exists (and never past the time limit).
 set -euo pipefail
+case "${1:-status}" in start|stop|status) ;; *) echo "usage: ops/keep-awake.sh start [hours] | stop | status"; exit 2 ;; esac
 WIN_TEMP=$(cmd.exe /c "echo %TEMP%" 2>/dev/null | tr -d '\r')
 FLAG_WIN="$WIN_TEMP\\our-cinema-keep-awake.flag"
 FLAG=$(wslpath -u "$FLAG_WIN")

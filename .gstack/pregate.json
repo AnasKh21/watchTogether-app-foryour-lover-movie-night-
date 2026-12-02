@@ -58,6 +58,9 @@
       "e2e/recovery.spec.ts",
       "e2e/call.spec.ts",
       "e2e/night.spec.ts"
+    ],
+    "ops/keep-awake.sh": [
+      "test/ops/keep-awake.test.ts"
     ]
   }
 }
