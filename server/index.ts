@@ -25,6 +25,7 @@ import {
 } from "./identity.js";
 import { MAX_LOG_BYTES, parseClientLog, type ClientLogEntry } from "./log.js";
 import { createRoom } from "./room/room.js";
+import { createScreens } from "./room/screens.js";
 import { createNight } from "./night/night.js";
 import { parseNightMessage } from "./night/messages.js";
 import { turnCredentials } from "./rtc/turn.js";
@@ -303,6 +304,9 @@ const night = createNight({
 setInterval(() => night.tick(), 250).unref();
 let nextConnId = 0;
 setInterval(() => room.tick(), 500).unref();
+const screens = createScreens();
+/** How often the server pings each screen (WebSocket ping); well under AWAY_AFTER_MS. */
+const LIVENESS_PING_MS = 2000;
 
 wss.on("connection", (ws, req) => {
   const me = personFrom(req);
@@ -311,6 +315,7 @@ wss.on("connection", (ws, req) => {
   const mine = sockets.get(me.id) ?? new Set<WebSocket>();
   sockets.set(me.id, mine);
   mine.add(ws);
+  screens.open(me.id, connId);
 
   const reply = (m: ServerMessage) => ws.send(JSON.stringify(m));
   reply({ type: "hello", serverTime: Date.now(), you: me.id, owner: me.role === "owner", bootId: BOOT_ID });
@@ -345,10 +350,29 @@ wss.on("connection", (ws, req) => {
       if (parsed.ok) await writeLog({ ...parsed.entry, by: me.name });
       return;
     }
+    if (msg.type === "hidden") {
+      // Away only when ALL of this person's screens are hidden (a background tab doesn't count).
+      if (screens.hide(me.id, connId)) room.handle(me.id, msg);
+      return;
+    }
+    if (msg.type === "beat") screens.show(me.id, connId);
     room.handle(me.id, msg);
   });
+  // Liveness at the WebSocket level: the browser's network layer answers pings
+  // even while the page's JavaScript is busy for a moment (loading a film), so a
+  // busy page is never taken for an absent one. A hidden screen doesn't count.
+  ws.on("pong", () => {
+    if (screens.visible(me.id, connId)) room.handle(me.id, { type: "beat" });
+  });
+  const pinger = setInterval(() => {
+    try {
+      ws.ping();
+    } catch {}
+  }, LIVENESS_PING_MS);
   ws.on("close", () => {
+    clearInterval(pinger);
     mine.delete(ws);
+    if (screens.close(me.id, connId)) room.handle(me.id, { type: "hidden" });
     night.disconnect(me.id, connId);
     if (mine.size === 0) room.disconnect(me.id);
   });

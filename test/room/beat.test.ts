@@ -4,7 +4,7 @@ import { AWAY_AFTER_MS } from "../../server/room/room.js";
 
 // The theatre page's heartbeat and the room's "away" limit live in two files.
 // With only two beats of margin, two late beats on a busy phone falsely paused
-// the film for both ("you stepped away"). Keep at least four beats of margin.
+// the film for both ("you stepped away"). Keep a wide margin (≥ 4 beats).
 describe("heartbeat margin", () => {
   it("the page beats at least 4 times within the away limit", () => {
     const src = readFileSync(new URL("../../spike/sync.js", import.meta.url), "utf8");

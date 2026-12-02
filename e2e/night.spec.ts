@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openSeats } from "./seats.js";
 
-const step = (p: Page) => p.evaluate(() => document.querySelector<HTMLElement>("section[data-step].on")?.dataset.step ?? "?");
+const step = (p: Page) =>
+  p.evaluate(() => document.querySelector<HTMLElement>("section[data-step].on")?.dataset.step ?? "?").catch(() => "navigating");
 
 // First: the evening test below ends in a screening, which sends the night page to /sync.html.
 test("practice duel: Play a game → a round on both → Stop goes back to idle", async ({ browser }) => {
@@ -31,14 +32,21 @@ test("the whole evening: invite → choosing → swipe yes → curtain → playi
   await expect.poll(() => step(me), { timeout: 20_000 }).toBe("choosing");
   await expect.poll(() => step(her), { timeout: 20_000 }).toBe("choosing");
 
+  // Vote yes on every card. Cards can render late on a busy machine: wait for
+  // them (up to 20 s) instead of giving up, which left the night stuck in
+  // "choosing" and broke the next test too.
   for (const p of [me, her]) {
-    for (let i = 0; i < 25 && (await step(p)) === "choosing"; i++) {
+    const until = Date.now() + 20_000;
+    for (let votes = 0; votes < 25 && Date.now() < until && (await step(p)) === "choosing"; ) {
       const yes = p.locator('[data-vote="yes"]:visible');
-      if ((await yes.count()) === 0) break;
-      await yes.first().click();
+      if ((await yes.count()) === 0) { await p.waitForTimeout(250); continue; }
+      await yes.first().click().catch(() => {});
+      votes++;
       await p.waitForTimeout(200);
     }
   }
+  // Say where it is stuck if it never leaves the vote.
+  await expect.poll(() => step(me), { timeout: 30_000, message: "the night should move past choosing" }).not.toBe("choosing");
   await expect(me).toHaveURL(/sync\.html/, { timeout: 60_000 });
   await expect(her).toHaveURL(/sync\.html/, { timeout: 60_000 });
   await expect(me.locator("#state")).toHaveText("Playing together", { timeout: 45_000 });

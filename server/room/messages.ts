@@ -28,6 +28,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case "resync":
     case "leave":
     case "rejoin":
+    case "hidden":
       return { type: v.type };
     case "ping":
       return num(v.clientSentAt, 0, Number.MAX_SAFE_INTEGER) ? { type: "ping", clientSentAt: v.clientSentAt } : null;

@@ -17,7 +17,12 @@ import { canLeaveHold, createDriftState, decideDrift, shouldEnterHold, type Drif
 export const ACK_MIN_BUFFER_S = 3;
 export const PLAY_LEAD_MS = 800;
 export const ACK_TIMEOUT_MS = 15_000;
-export const AWAY_AFTER_MS = 4000;
+/**
+ * Silence before someone counts as away: a real network drop. An app switch or
+ * locked screen is reported at once by the page ("hidden"), so this only has
+ * to catch silent failures; 4 s paused the film falsely while a page loaded.
+ */
+export const AWAY_AFTER_MS = 10_000;
 export const END_AFTER_AWAY_MS = 30 * 60_000;
 const DEFAULT_SEEK_LATENCY_MS = 300;
 
@@ -242,6 +247,14 @@ export function createRoom(deps: RoomDeps) {
         publish();
         // Resume needs BOTH: everyone here (not away, not left) and ready.
         if (everyoneHere() && deps.people().every((p) => member(p.id).ready)) prepare(anchor.positionS);
+        return;
+
+      case "hidden":
+        // The page was hidden (app switch, locked screen): pause now, no waiting.
+        m.away = true;
+        m.ready = false;
+        if (state === "playing" || state === "hold" || state === "preparing") enterPause(id, "away");
+        else publish();
         return;
 
       case "resync":

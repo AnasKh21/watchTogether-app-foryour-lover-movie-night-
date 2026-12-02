@@ -65,7 +65,7 @@ describe("start: prepare, both ack, then a scheduled play", () => {
     expect(ACK_MIN_BUFFER_S).toBe(3);
     expect(PLAY_LEAD_MS).toBe(800);
     expect(ACK_TIMEOUT_MS).toBe(15_000);
-    expect(AWAY_AFTER_MS).toBe(4000);
+    expect(AWAY_AFTER_MS).toBe(10_000);
     expect(END_AFTER_AWAY_MS).toBe(30 * 60_000);
   });
 
@@ -243,10 +243,10 @@ describe("whisper: a per-person mic layer (eng review R2)", () => {
 });
 
 describe("absent partner", () => {
-  it("auto-pauses as 'away' when a phone is silent for more than 4 s", () => {
+  it("auto-pauses as 'away' when a phone is silent for more than 10 s (network drop)", () => {
     startPlaying();
     room.handle(ME, { type: "beat" });
-    advance(4000);
+    advance(10_000);
     expect(room.snapshot().state).toBe("playing");
     room.handle(ME, { type: "beat" });
     advance(1);
@@ -257,10 +257,29 @@ describe("absent partner", () => {
   it("marks her back on any message; resume still needs both ready", () => {
     startPlaying();
     room.handle(ME, { type: "beat" });
-    advance(4001);
+    advance(10_001);
     room.handle(HER, { type: "beat" });
     expect(room.snapshot().people.find((p) => p.id === HER)?.away).toBe(false);
     expect(room.snapshot().state).toBe("paused");
+  });
+
+  it("pauses at once when her app is hidden (app switch, screen locked)", () => {
+    startPlaying();
+    room.handle(HER, { type: "hidden" });
+    expect(room.snapshot()).toMatchObject({ state: "paused", pause: { by: HER, reason: "away" } });
+    expect(room.snapshot().people.find((p) => p.id === HER)?.away).toBe(true);
+    room.handle(HER, { type: "beat" }); // back in the app
+    expect(room.snapshot().people.find((p) => p.id === HER)?.away).toBe(false);
+  });
+
+  it("a 6 s gap while changing pages (evening → theatre) does not pause the film", () => {
+    startPlaying();
+    for (let t = 0; t < 6; t++) {
+      room.handle(ME, { type: "beat" });
+      advance(1000); // she is between pages: no beats
+    }
+    expect(room.snapshot().state).toBe("playing");
+    expect(room.snapshot().people.find((p) => p.id === HER)?.away).toBe(false);
   });
 
   it("ends the night after 30 minutes away", () => {
@@ -406,7 +425,7 @@ describe("resume needs both people back", () => {
   it("my ready alone doesn't restart the film while she is away", () => {
     startPlaying();
     room.handle(ME, { type: "beat" });
-    advance(4001); // she goes silent → away
+    advance(10_001); // she goes silent → away
     expect(room.snapshot().state).toBe("paused");
     clear();
     room.handle(ME, { type: "ready" });
