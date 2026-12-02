@@ -11,7 +11,8 @@
 import { TURN_PORT } from "./turn.js";
 
 export const RELAY_MIN_PORT = 49160;
-export const RELAY_MAX_PORT = 49200;
+/** Wide enough for reconnects: old allocations stay held ~10 min (41 ports ran out). */
+export const RELAY_MAX_PORT = 49999;
 export const TAILNET_RANGE = "100.64.0.0-100.127.255.255"; // 100.64.0.0/10
 
 /** Peers the relay must never reach (LAN, Docker bridges, loopback, link-local, …). */

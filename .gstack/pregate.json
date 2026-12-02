@@ -48,6 +48,16 @@
     ],
     "ops/run.sh": [
       "e2e/recovery.spec.ts"
+    ],
+    "server/room/screens.ts": [
+      "test/room/screens.test.ts",
+      "e2e/recovery.spec.ts"
+    ],
+    "e2e/seats.ts": [
+      "e2e/sync.spec.ts",
+      "e2e/recovery.spec.ts",
+      "e2e/call.spec.ts",
+      "e2e/night.spec.ts"
     ]
   }
 }

@@ -1,12 +1,21 @@
 // Helpers: open both seats (you + her) as two separate browsers.
-import type { Browser, Page } from "@playwright/test";
+import { test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { STATE } from "./global-setup.js";
 
 export interface Seats { me: Page; her: Page; logs: () => { by?: string; check: string; event: string; data?: any }[] }
 
+// Every browser window a test opens, so it is closed when the test ends.
+// Left open, earlier tests' pages kept acking, reloading and pausing later tests.
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close().catch(() => {})));
+});
+
 export async function openSeats(browser: Browser, page: string): Promise<Seats> {
+  // Also here: a helper's afterEach may only be registered for the first spec file loaded.
+  await Promise.all(opened.splice(0).map((c) => c.close().catch(() => {})));
   const { dataDir } = JSON.parse(readFileSync(STATE, "utf8")) as { dataDir: string };
   const people = JSON.parse(readFileSync(path.join(dataDir, "identity.json"), "utf8")).people as { role: string; token: string }[];
   const owner = people.find((p) => p.role === "owner");
@@ -14,6 +23,7 @@ export async function openSeats(browser: Browser, page: string): Promise<Seats> 
   if (!owner || !partner) throw new Error("Both tickets are needed: add her name in Settings → Invite setup.");
   const open = async (token: string) => {
     const ctx = await browser.newContext({ permissions: ["camera", "microphone"] });
+    opened.push(ctx);
     const p = await ctx.newPage();
     await p.goto(`/join/${token}?next=${page}`);
     await p.goto(page);

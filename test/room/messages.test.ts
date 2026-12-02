@@ -21,6 +21,7 @@ describe("parseClientMessage", () => {
     [{ type: "resync" }],
     [{ type: "leave" }],
     [{ type: "rejoin" }],
+    [{ type: "hidden" }],
     [{ type: "self-mute", muted: false }],
     [{ type: "mic", state: "whispering" }],
     [{ type: "mic", state: "muted" }],

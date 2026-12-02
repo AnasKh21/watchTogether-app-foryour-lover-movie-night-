@@ -67,6 +67,8 @@ export type ClientMessage =
   | { type: "resync" }
   | { type: "leave" }
   | { type: "rejoin" }
+  /** the page was hidden (app switch, locked screen): pause at once */
+  | { type: "hidden" }
   | { type: "signal"; data: SignalData }
   | NightClientMessage;
 

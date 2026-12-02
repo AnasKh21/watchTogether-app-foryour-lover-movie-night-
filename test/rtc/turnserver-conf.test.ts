@@ -28,9 +28,12 @@ const TAILNET: [number, number] = [ipv4ToInt("100.64.0.0")!, ipv4ToInt("100.127.
 const overlaps = (x: [number, number], y: [number, number]) => x[0] <= y[1] && y[0] <= x[1];
 
 describe("constants", () => {
-  it("relays on UDP 49160-49200", () => {
+  // 41 ports ran out: every reconnect/Resync takes new relay ports while the
+  // old ones stay held ~10 min ("no available ports" in coturn's log).
+  it("relays on UDP 49160-49999 (840 ports, room for reconnects)", () => {
     expect(RELAY_MIN_PORT).toBe(49160);
-    expect(RELAY_MAX_PORT).toBe(49200);
+    expect(RELAY_MAX_PORT).toBe(49999);
+    expect(RELAY_MAX_PORT - RELAY_MIN_PORT + 1).toBeGreaterThanOrEqual(800);
   });
 });
 
@@ -47,7 +50,7 @@ describe("renderTurnserverConf", () => {
     expect(l).toContain("relay-ip=100.101.102.103");
     expect(l).toContain("external-ip=100.101.102.103");
     expect(l).toContain("min-port=49160");
-    expect(l).toContain("max-port=49200");
+    expect(l).toContain("max-port=49999");
   });
 
   it("uses TURN REST credentials with the tailnet as realm", () => {

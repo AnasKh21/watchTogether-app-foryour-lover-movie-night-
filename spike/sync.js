@@ -315,7 +315,8 @@ const nameOf = (r, id) => (id === me ? "you" : (r.people.find((p) => p.id === id
 // (AWAY_AFTER_MS), so four beats must be lost in a row, not two (two late beats
 // on a busy device used to pause the film for both). test/room/beat.test.ts checks it.
 const BEAT_INTERVAL_MS = 1000;
-setInterval(() => send({ type: "beat" }), BEAT_INTERVAL_MS);
+// Only while the page is visible: a hidden page says so once ("hidden") and goes quiet.
+setInterval(() => { if (document.visibilityState === "visible") send({ type: "beat" }); }, BEAT_INTERVAL_MS);
 setInterval(() => {
   if (!room || room.state !== "playing" || film.paused) return;
   const msg = { type: "report", positionS: film.currentTime, bufferedAheadS: bufferedAhead() };
@@ -328,7 +329,12 @@ setInterval(() => {
 // When the page comes back, the socket reconnects and the snapshot restores
 // state; the call re-acquires a dead camera and restarts ICE.
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible") return;
+  if (document.visibilityState !== "visible") {
+    // App switch or locked screen: pause for both right away (no 10 s wait).
+    send({ type: "hidden" });
+    return;
+  }
+  send({ type: "beat" }); // back: clears "away" at once
   if (ws && ws.readyState !== WebSocket.OPEN) { try { ws.close(); } catch {} }
   call.onVisible();
 });
