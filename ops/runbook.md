@@ -42,6 +42,7 @@ Check them: `docker compose -f ops/compose.yaml ps`. Something wrong: `docker co
 | `npm start` | Runs the app in **this** window instead (Ctrl+C stops it). If it says "already running", use `npm run restart`. |
 | `npm run tickets` | Only prints both ticket links. |
 | `/test-setup` (in Claude) | Same as restart, and opens her seat in the Windows browser. |
+| `ops/keep-awake.sh start` / `stop` | Keeps the laptop from sleeping during long work (releases itself after 8 h). The screen can still turn off. |
 
 There is no build step: `npm start` runs the TypeScript directly, so restarting loads the latest code.
 
