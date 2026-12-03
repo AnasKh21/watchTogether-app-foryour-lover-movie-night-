@@ -1,14 +1,13 @@
 // Night test bench (shared/night-protocol.ts). Plain JS, one file.
 // The server decides everything; this page shows the snapshot, measures the
 // games locally (offset-corrected clock) and sends what the player did.
-// The socket comes from web/lib.
+// The socket and the clock come from web/lib.
 import { createSocket } from "/lib/socket.js";
+import { createClock } from "/lib/clock.js";
 
 const $ = (id) => document.getElementById(id);
 
 let me = null;
-let offsetMs = 0; // serverTime ≈ Date.now() + offsetMs
-let bestRtt = Infinity;
 let night = null;
 let prev = null;
 let leaving = false;
@@ -17,14 +16,15 @@ const socket = createSocket({
   onOpen: () => {
     setConn("on", "connected");
     send({ type: "night-join" });
-    for (let i = 0; i < 5; i++) setTimeout(() => send({ type: "ping", clientSentAt: Date.now() }), i * 250);
+    clock.measure();
   },
-  onClose: () => { setConn("off", "offline, retrying"); },
+  onClose: () => { setConn("off", "offline, retrying"); clock.stop(); },
   shouldReconnect: () => !leaving,
   onMessage: (msg) => onMessage(msg),
 });
 const send = socket.send;
-const serverNow = () => Date.now() + offsetMs;
+const clock = createClock({ send });
+const serverNow = clock.now;
 const log = (event, data) => {
   send({ type: "log", check: "night", event, data });
   $("log").textContent = `${new Date().toLocaleTimeString()} ${event} ${data ? JSON.stringify(data) : ""}\n` + $("log").textContent.slice(0, 4000);
@@ -56,12 +56,8 @@ function setConn(cls, text) { $("conn").className = "chip " + cls; $("conn").las
 
 function onMessage(msg) {
   switch (msg.type) {
-    case "hello": me = msg.you; offsetMs = msg.serverTime - Date.now(); break;
-    case "pong": {
-      const rtt = Date.now() - msg.clientSentAt;
-      if (rtt < bestRtt) { bestRtt = rtt; offsetMs = msg.serverTime - (msg.clientSentAt + rtt / 2); }
-      break;
-    }
+    case "hello": me = msg.you; break;
+    case "pong": clock.onPong(msg); break;
     case "night": onSnapshot(msg.night); break;
     case "night-rope": onRope(msg); break;
     // room messages ("snapshot", "prepare", …) belong to the sync page
@@ -242,7 +238,7 @@ function renderDuel(s) {
   $("quickdraw").hidden = !r || r.game !== "quickdraw";
   $("tug").hidden = !r || r.game !== "tug";
   if (d.paused) {
-    $("duelText").textContent = `Paused: waiting for ${d.paused.waitingFor.map(nameOf).join(" & ")} to come back (forfeit at ${new Date(d.paused.forfeitAt - offsetMs).toLocaleTimeString()}).`;
+    $("duelText").textContent = `Paused: waiting for ${d.paused.waitingFor.map(nameOf).join(" & ")} to come back (forfeit at ${new Date(d.paused.forfeitAt - clock.offsetMs()).toLocaleTimeString()}).`;
     return;
   }
   if (!r) { if (s.practiceResult) $("duelText").textContent = ""; return; }

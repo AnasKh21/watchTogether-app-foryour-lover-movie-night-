@@ -1,6 +1,7 @@
 // Sync test client for the room engine (shared/protocol.ts). Plain JS.
-// The socket, the film loader and the call come from web/lib.
+// The socket, the clock, the film loader and the call come from web/lib.
 import { createSocket } from "/lib/socket.js";
+import { createClock } from "/lib/clock.js";
 import { createPlayer, usesHlsJs } from "/lib/player.js";
 import { createCall } from "/lib/call.js";
 
@@ -12,7 +13,6 @@ const sources = { apple: APPLE };
 let bootId = null;   // the server's boot id from hello
 let leftByMe = false; // I pressed Leave
 let me = null;
-let offsetMs = 0; // serverTime ≈ Date.now() + offsetMs
 let room = null;
 let currentFilm = null;
 let playTimer = null;
@@ -22,14 +22,15 @@ let lastSnapshotLog = "";
 const socket = createSocket({
   onOpen: () => {
     setConn("on", "connected");
-    for (let i = 0; i < 5; i++) setTimeout(() => send({ type: "ping", clientSentAt: Date.now() }), i * 250);
+    clock.measure();
     call.onSocketOpen();
   },
-  onClose: () => { setConn("off", "offline, retrying"); call.onSocketClose(); },
+  onClose: () => { setConn("off", "offline, retrying"); clock.stop(); call.onSocketClose(); },
   onMessage: (msg) => onMessage(msg),
 });
 const send = socket.send;
-const serverNow = () => Date.now() + offsetMs;
+const clock = createClock({ send });
+const serverNow = clock.now;
 const log = (check, event, data) => send({ type: "log", check, event, data });
 
 // ---------- the two faces (web/lib/call.js) ----------
@@ -100,7 +101,6 @@ setInterval(() => { if (catalogue.some((f) => f.prepState === "preparing" || f.p
 // ---------- socket ----------
 function setConn(cls, text) { $("conn").className = "chip " + cls; $("conn").lastElementChild.textContent = text; }
 
-let bestRtt = Infinity;
 function onMessage(msg) {
   switch (msg.type) {
     case "hello":
@@ -108,17 +108,12 @@ function onMessage(msg) {
       if (bootId && msg.bootId !== bootId) { location.reload(); return; }
       bootId = msg.bootId;
       me = msg.you;
-      offsetMs = msg.serverTime - Date.now();
       $("restartBtn").hidden = !msg.owner;
       // Opening the theatre means "I'm here", unless I pressed Leave.
       if (!leftByMe) send({ type: "rejoin" });
       break;
     case "server-restarting": $("restarting").hidden = false; break;
-    case "pong": {
-      const rtt = Date.now() - msg.clientSentAt;
-      if (rtt < bestRtt) { bestRtt = rtt; offsetMs = msg.serverTime - (msg.clientSentAt + rtt / 2); }
-      break;
-    }
+    case "pong": clock.onPong(msg); break;
     case "snapshot": onSnapshot(msg.room); break;
     case "prepare": onPrepare(msg); break;
     case "play": onPlay(msg); break;
@@ -296,7 +291,7 @@ setInterval(() => {
   // `npm run spikelog` turns these into "% of time on main".
   log("film", "quality", { filmId: currentFilm, videoHeight: film.videoHeight, videoWidth: film.videoWidth, positionS: Math.round(film.currentTime) });
   const expected = room.anchor.positionS + Math.max(0, serverNow() - room.anchor.atServerTime) / 1000;
-  $("sync").textContent = `Position ${film.currentTime.toFixed(2)} s · expected ${expected.toFixed(2)} s · drift ${Math.round((film.currentTime - expected) * 1000)} ms · buffer ${bufferedAhead().toFixed(1)} s · clock offset ${Math.round(offsetMs)} ms`;
+  $("sync").textContent = `Position ${film.currentTime.toFixed(2)} s · expected ${expected.toFixed(2)} s · drift ${Math.round((film.currentTime - expected) * 1000)} ms · buffer ${bufferedAhead().toFixed(1)} s · clock offset ${Math.round(clock.offsetMs())} ms`;
 }, 5000);
 
 // When the page comes back, the socket reconnects and the snapshot restores
