@@ -34,7 +34,7 @@ body[data-sky="dusk"] .oc-sky::after { opacity: 1; }
 
 .oc-sky-layer { position: absolute; inset: 0; z-index: 1; }
 /* one cloud in front of the title; the actions sit above it (z-index 4) */
-.oc-sky-veil { position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; opacity: 0.5; }
+.oc-sky-veil { position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; opacity: 0.42; }
 .oc-sky-far { opacity: 0.8; }
 .oc-cloud {
   position: absolute; left: 0;
@@ -86,6 +86,7 @@ body[data-sky="golden"] .oc-cloud-shape g[fill="#bcd5ec"] { fill: #efdccb; }
 }
 .oc-btn:active:not(:disabled) { transform: translateY(1px); box-shadow: var(--oc-press); }
 .oc-btn:disabled { cursor: default; opacity: 0.5; box-shadow: none; }
+.oc-btn-ink:disabled { opacity: 1; background: var(--oc-cloud-shade); color: var(--oc-ink-soft); }
 .oc-btn-ink { background: var(--oc-ink); color: var(--oc-on-ink); box-shadow: 0 18px 30px -18px #1d4d7a8c; }
 .oc-btn-cloud { background: var(--oc-cloud); color: var(--oc-ink); box-shadow: var(--oc-float), 0 0 0 1px #cfe3f4; }
 .oc-btn-cloud:active:not(:disabled) { background: var(--oc-cloud-shade); }
@@ -123,4 +124,5 @@ body[data-sky="golden"] .oc-cloud-shape g[fill="#bcd5ec"] { fill: #efdccb; }
 @media (prefers-reduced-motion: reduce) {
   .oc-cloud { animation: none; transform: translateX(calc(var(--rest, 0.5) * 100vw - 50%)); }
   .oc-avatar.is-idle .oc-avatar-body, .oc-avatar.is-idle .oc-avatar-eyes { animation: none; }
+  .oc-sky-veil { display: none; } /* a still cloud would sit on the title for good */
 }

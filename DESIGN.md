@@ -139,6 +139,8 @@ Clouds are soft (28 px), controls are firm (16 px), chips 10 px, faces round. Ga
 - **Cloud button:** white, navy text, same size. Pressed: shade and 1 px down.
 - **Panel:** white, 28 px radius, used for game boards and lists.
 - **Presence line:** a coloured dot (her rose or your sun) and plain words: "Jinane is here".
+- **Avatar:** an editorial head-and-shoulders portrait on a disc in the person's colour, drawn as SVG from one parameter object per person (`web/lib/avatars.js`: skin, hair style and colour, eyes, brows, outfit, one accessory). Idle: a slow blink and a 1.6 px float, stopped under reduced motion. On Home the partner sits on a small cloud (faded when away); in games each player's avatar sits next to their score or turn, and the winner's on the result.
+- **Seat:** an avatar on a small cloud: the ready step, waiting, the result.
 - **Sky:** `body` carries the gradient for the moment (`data-sky="day|golden|dusk|night|dawn"`), changing over 2.4 s; two cloud layers drift at different speeds (140 s and 220 s per crossing); reduced motion stops the drift.
 
 ## Mind games
@@ -171,3 +173,5 @@ Duels for two adults, decided by thinking, never by reflexes or luck:
 | 2026-12-03 | The sky's time of day follows the night; the film plays under a night sky | Keeps the light, airy app while the film never glares in a dark room |
 | 2026-12-03 | Unbounded + Familjen Grotesk, self-hosted | Wide, modern display with lift; body face kept |
 | 2026-12-03 | Mind games: Codebreaker, Twenty-four, Last cloud | Owner: brainteasers for intelligent adults, real games |
+| 2026-12-03 | Golden hour gets a lavender middle stop (#b3bedb) | Blue straight into peach went grey-brown in the middle of the phone |
+| 2026-12-03 | Avatars from parameters, motion only in answer to actions (ready lift and cloud burst, 3-2-1 face to face, clouds drifting off, tiles into 24, the code flipping) | Owner: avatars that can later match their photos; animations that answer what you do |
