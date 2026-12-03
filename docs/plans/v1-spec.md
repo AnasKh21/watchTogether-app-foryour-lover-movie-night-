@@ -154,7 +154,8 @@ Night record and crash safety (server):
 
 Minimal metrics log (server):
 - [First Night] `data/metrics/<nightId>.jsonl`, outside the memories folder, written by the server, one JSON line per event with server time. No memories or wall action ever touches it.
-- [First Night] Events: `ticket`, `curtain-open` (with `openAtMs`), `play-requested`, `playing-both`, `hold`, `away`, `return-to-face` (ms from her return to her face showing again), `reconnect`, `resync` (with `reason`), `seek-request`, `camera-connected`, `camera-lost`, `drift` (one sample per 5 s report, ms), `sound-tap-needed`. Unit test per event.
+- [First Night] Events: `ticket`, `curtain-open` (with `openAtMs`), `play-requested`, `playing-both`, `hold`, `away`, `return-to-face` (ms from her return to her face showing again), `reconnect`, `resync` (with `reason`), `seek-request`, `camera-connected`, `camera-lost`, `drift` (one sample per 5 s report, ms), `rendition` (one sample per 5 s report: the person and the picture height `videoHeight`), `sound-tap-needed`. Unit test per event.
+- [First Night] The 5 s `report` message gains `videoHeight` (Safari plays HLS natively, so the picture height is the only sign of the rendition). Main rendition share per person = `rendition` samples at the main height ÷ all samples, read from the master playlist RESOLUTION; this is how the First Night measures "main rendition ≥ 90% of the time".
 - [First Night] Start delay = `playing-both` − `play-requested`. Curtain-to-first-frame = first `playing-both` of the screening − `openAtMs`. Only `resync{reason:"manual"}` counts as a manual resync. Unit tests compute start delay, curtain-to-first-frame and drift p95 from a fixture.
 - [First Night] The room emits events through an injected `onEvent` (the room stays pure). New instrumentation in `server/room` and `server/night`.
 - [First Night] Screenings with no night (the `/lab/` bench) log to `data/metrics/unattached.jsonl`, rotated at 10 MB. Unit tests for the restart case and the unattached case.
@@ -416,6 +417,7 @@ Client → server:
 |---|---|---|---|---|
 | `seek-request` | `positionS: number` | protocol.ts | Sent on release. Room re-prepares both, or moves the paused position and clears both ready flags. | 2b |
 | `resync` (changed) | `reason: "manual" \| "quality"` | protocol.ts | Was `{type:"resync"}`. Only `manual` counts in metrics. | 2b |
+| `report` (changed) | adds `videoHeight` | protocol.ts | Feeds the `rendition` metrics event (main rendition share on the First Night). | 2a |
 | `client-playing` | `serverTsMs, offsetMs, rttMs` | protocol.ts | This phone is playing. Server clamps `serverTsMs`. | 2b |
 | `face-visible` | `serverTsMs, offsetMs, rttMs` | protocol.ts | The sender now sees the partner's face. No personId. Feeds `return-to-face`. | 2b |
 | `camera-state` | `state: "connected" \| "lost", serverTsMs, offsetMs, rttMs` | protocol.ts | Feeds `camera-connected` / `camera-lost`. | 2b |
