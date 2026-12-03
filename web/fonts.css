@@ -1,0 +1,17 @@
+/* Self-hosted fonts (SIL OFL 1.1, licenses next to the files). No Google Fonts
+   request at runtime: the installed app and the offline page render the same,
+   even with Tailscale on and the internet down. Latin subset. */
+@font-face {
+  font-family: "Unbounded";
+  font-style: normal;
+  font-weight: 300 800;
+  font-display: swap;
+  src: url("./fonts/unbounded-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Familjen Grotesk";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./fonts/familjen-grotesk-latin.woff2") format("woff2");
+}

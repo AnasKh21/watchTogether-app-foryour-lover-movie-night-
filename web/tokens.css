@@ -1,0 +1,89 @@
+/* Our Cinema design tokens: "the cinema above the clouds".
+   DESIGN.md is the source of truth; keep both in step.
+   The sky is the room, and its time of day follows the night:
+   day (idle, games) → golden hour (invite) → dusk (ticket) → night (film) → dawn (credits). */
+@import url("./fonts.css");
+
+:root {
+  color-scheme: light;
+
+  /* ---- Sky: the ground of every screen ---- */
+  --oc-zenith: #4f9fe3;
+  --oc-sky: #8cc5ef;
+  --oc-horizon: #d7edfb;
+  --oc-cloud: #ffffff;
+  --oc-cloud-shade: #e6f1fa;     /* the underside of a cloud: panels, inputs */
+
+  --oc-sky-day: linear-gradient(180deg, var(--oc-zenith) 0%, var(--oc-sky) 46%, var(--oc-horizon) 100%);
+  --oc-sky-golden: linear-gradient(180deg, #6fa6dc 0%, #f3c58f 62%, #ffe3b8 100%);
+  --oc-sky-dusk: linear-gradient(180deg, #2d3a78 0%, #8a5f9c 55%, #f0a28f 100%);
+  --oc-sky-night: linear-gradient(180deg, #050d22 0%, #0b1a3a 60%, #13285a 100%);
+  --oc-sky-dawn: linear-gradient(180deg, #8fb8e8 0%, #f6c7c3 70%, #fff1df 100%);
+
+  /* ---- Ink: text and the main action ---- */
+  --oc-ink: #0d2a48;             /* text on sky and clouds */
+  --oc-ink-soft: #3a5876;        /* secondary text: only on cloud or horizon */
+  --oc-on-ink: #ffffff;
+  --oc-night-text: #eaf2ff;      /* text on the night sky */
+  --oc-night-soft: #a9bcda;
+
+  /* ---- The two people (colour means a person, never a state) ---- */
+  --oc-you: #ffad3b;             /* Anas: the sun */
+  --oc-her: #ff6f96;             /* Jinane: the rose of the morning */
+  --oc-you-ink: #8f4e00;         /* the same people as text on cloud */
+  --oc-her-ink: #b0204c;
+
+  /* ---- States: plain words lead, these only mark ---- */
+  --oc-ok: #116a44;
+  --oc-warn: #8a5a00;
+  --oc-error: #c0262d;
+
+  /* ---- Type ---- */
+  --oc-font-display: "Unbounded", "Arial Black", sans-serif;
+  --oc-font-body: "Familjen Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --oc-size-hero: clamp(2.6rem, 11vw, 4.75rem);
+  --oc-size-title: clamp(1.6rem, 6.5vw, 2.4rem);
+  --oc-size-heading: 1.25rem;
+  --oc-size-body: 1.0625rem;
+  --oc-size-small: 0.9375rem;
+  --oc-size-label: 0.875rem;
+  --oc-size-sub-s: 1.0625rem;
+  --oc-size-sub-m: 1.3125rem;
+  --oc-size-sub-l: 1.625rem;
+
+  /* ---- Space ---- */
+  --oc-space-1: 4px;  --oc-space-2: 8px;  --oc-space-3: 12px; --oc-space-4: 16px;
+  --oc-space-5: 24px; --oc-space-6: 32px; --oc-space-7: 48px; --oc-space-8: 72px;
+  --oc-target: 48px;
+  --oc-gutter: max(18px, env(safe-area-inset-left));
+
+  /* ---- Shape: clouds are soft, things you press are firm ---- */
+  --oc-radius-cloud: 28px;       /* cloud panels */
+  --oc-radius-control: 16px;     /* buttons, inputs, game tiles */
+  --oc-radius-chip: 10px;
+  --oc-radius-face: 50%;
+
+  /* ---- Depth: things float above the sky; the shadow is sky-blue, offset down ---- */
+  --oc-float: 0 18px 30px -18px #1d4d7a8c, 0 2px 0 #ffffffb3 inset;
+  --oc-float-high: 0 28px 44px -20px #1d4d7a99;
+  --oc-press: 0 6px 12px -8px #1d4d7a8c;
+
+  /* ---- Motion ---- */
+  --oc-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --oc-ease-move: cubic-bezier(0.65, 0, 0.35, 1);
+  --oc-dur-press: 120ms;
+  --oc-dur-control: 220ms;
+  --oc-dur-sheet: 340ms;
+  --oc-dur-sky: 2400ms;          /* the sky changing time of day */
+  --oc-dur-drift: 140s;          /* one cloud layer crossing the screen */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --oc-dur-press: 0ms; --oc-dur-control: 0ms; --oc-dur-sheet: 0ms; --oc-dur-sky: 0ms; }
+}
+
+::selection { background: var(--oc-you); color: var(--oc-ink); }
+:focus-visible { outline: 3px solid var(--oc-ink); outline-offset: 3px; border-radius: 6px; }
+html { background: var(--oc-horizon); color: var(--oc-ink); font-family: var(--oc-font-body); -webkit-text-size-adjust: 100%; }
+body { font-size: var(--oc-size-body); line-height: 1.5; caret-color: var(--oc-ink); }
+.oc-tnum { font-variant-numeric: tabular-nums; }
