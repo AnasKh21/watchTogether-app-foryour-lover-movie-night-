@@ -47,6 +47,20 @@ test("the whole evening: invite → choosing → swipe yes → curtain → playi
   }
   // Say where it is stuck if it never leaves the vote.
   await expect.poll(() => step(me), { timeout: 30_000, message: "the night should move past choosing" }).not.toBe("choosing");
+  // With several films in the library, "yes" on every card gives several matches:
+  // both seats nominate the same film, a prepared one when there is one, so the
+  // test does not depend on how many films the owner's library holds.
+  if ((await step(me)) === "nominating") {
+    const pool = await me.$$eval("#pool [data-film-id]", (bs) => bs.map((b) => (b as HTMLElement).dataset.filmId ?? ""));
+    const films = (await me.evaluate(() => fetch("/api/films").then((r) => r.json()))) as unknown;
+    const list = (Array.isArray(films) ? films : ((films as { films?: unknown[] }).films ?? [])) as { id: string; prepState?: string }[];
+    const pick = pool.find((id) => list.some((f) => f.id === id && f.prepState === "ready")) ?? pool[0];
+    expect(pick, "a film to nominate").toBeTruthy();
+    for (const p of [me, her]) {
+      await expect.poll(() => step(p), { timeout: 20_000 }).toBe("nominating");
+      await p.click(`#pool [data-film-id="${pick}"]`);
+    }
+  }
   await expect(me).toHaveURL(/sync\.html/, { timeout: 60_000 });
   await expect(her).toHaveURL(/sync\.html/, { timeout: 60_000 });
   await expect(me.locator("#state")).toHaveText("Playing together", { timeout: 45_000 });
