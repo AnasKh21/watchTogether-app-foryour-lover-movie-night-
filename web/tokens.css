@@ -1,107 +1,89 @@
-/* Our Cinema design tokens (DESIGN.md is the source of truth; keep both in step).
-   Dark only: the app is used in a dark room, lights off, phone at arm's length. */
+/* Our Cinema design tokens: "the cinema above the clouds".
+   DESIGN.md is the source of truth; keep both in step.
+   The sky is the room, and its time of day follows the night:
+   day (idle, games) → golden hour (invite) → dusk (ticket) → night (film) → dawn (credits). */
 @import url("./fonts.css");
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* ---- The room ---- */
-  --oc-ink: #0c1317;          /* the dark room: page ground */
-  --oc-ink-raised: #121c22;   /* panels that sit on the room (sheets, ticket backs) */
-  --oc-ink-sunk: #070b0e;     /* behind the film, letterbox bars */
-  --oc-line: #24323a;         /* decorative hairlines only (1.4:1): inputs use --oc-text-muted */
-  --oc-text: #e9e4dc;         /* body text on ink (14.8:1) */
-  --oc-text-muted: #9aa6ac;   /* secondary text on ink (7.5:1) */
+  /* ---- Sky: the ground of every screen ---- */
+  --oc-zenith: #4f9fe3;
+  --oc-sky: #8cc5ef;
+  --oc-horizon: #d7edfb;
+  --oc-cloud: #ffffff;
+  --oc-cloud-shade: #e6f1fa;     /* the underside of a cloud: panels, inputs */
+
+  --oc-sky-day: linear-gradient(180deg, var(--oc-zenith) 0%, var(--oc-sky) 46%, var(--oc-horizon) 100%);
+  --oc-sky-golden: linear-gradient(180deg, #6fa6dc 0%, #f3c58f 62%, #ffe3b8 100%);
+  --oc-sky-dusk: linear-gradient(180deg, #2d3a78 0%, #8a5f9c 55%, #f0a28f 100%);
+  --oc-sky-night: linear-gradient(180deg, #050d22 0%, #0b1a3a 60%, #13285a 100%);
+  --oc-sky-dawn: linear-gradient(180deg, #8fb8e8 0%, #f6c7c3 70%, #fff1df 100%);
+
+  /* ---- Ink: text and the main action ---- */
+  --oc-ink: #0d2a48;             /* text on sky and clouds */
+  --oc-ink-soft: #3a5876;        /* secondary text: only on cloud or horizon */
+  --oc-on-ink: #ffffff;
+  --oc-night-text: #eaf2ff;      /* text on the night sky */
+  --oc-night-soft: #a9bcda;
 
   /* ---- The two people (colour means a person, never a state) ---- */
-  --oc-you: #f3b45c;          /* Anas: warm tungsten projector light */
-  --oc-her: #f28ea4;          /* Jinane: rose */
-  --oc-you-soft: #f3b45c29;   /* 16% tint for attribution backgrounds */
-  --oc-her-soft: #f28ea429;
+  --oc-you: #ffad3b;             /* Anas: the sun */
+  --oc-her: #ff6f96;             /* Jinane: the rose of the morning */
+  --oc-you-ink: #8f4e00;         /* the same people as text on cloud */
+  --oc-her-ink: #b0204c;
 
-  /* ---- Materials ---- */
-  --oc-paper: #f2e3c4;        /* ticket stock: primary actions, tickets, stubs */
-  --oc-on-paper: #1d1a14;     /* text on ticket stock (13.7:1) */
-  --oc-paper-press: #e2cfa8;  /* pressed ticket stock */
-  --oc-velvet: #6b1d31;       /* curtain, intermission, destructive confirm ground */
-  --oc-velvet-deep: #4a1222;
-
-  /* ---- States (plain words lead; these only tint) ---- */
-  --oc-ok: #8ccfa6;
-  --oc-warn: #e6cf6e;         /* sodium lamp, kept apart from tungsten by hue */
-  --oc-error: #ff8a73;
-  --oc-info: #8fb8c9;
-
-  /* ---- Scrim under subtitles and controls: keeps text ≥ 4.5:1 over bright frames ---- */
-  --oc-scrim: linear-gradient(to top, #070b0ed9 0%, #070b0e8c 45%, #070b0e00 100%);
-  --oc-sub-bg: #070b0ebf;     /* line background behind each subtitle line */
+  /* ---- States: plain words lead, these only mark ---- */
+  --oc-ok: #116a44;
+  --oc-warn: #8a5a00;
+  --oc-error: #c0262d;
 
   /* ---- Type ---- */
-  --oc-font-display: "Caprasimo", "Cooper Black", Georgia, serif;
+  --oc-font-display: "Unbounded", "Arial Black", sans-serif;
   --oc-font-body: "Familjen Grotesk", "Helvetica Neue", Arial, sans-serif;
-
-  --oc-size-marquee: clamp(2.5rem, 9vw, 4.5rem);  /* "Our Cinema", curtain title */
-  --oc-size-title: clamp(1.75rem, 6vw, 2.5rem);   /* film titles on tickets, screen titles */
-  --oc-size-heading: 1.375rem;
-  --oc-size-body: 1.0625rem;  /* 17px: iOS body */
+  --oc-size-hero: clamp(2.6rem, 11vw, 4.75rem);
+  --oc-size-title: clamp(1.6rem, 6.5vw, 2.4rem);
+  --oc-size-heading: 1.25rem;
+  --oc-size-body: 1.0625rem;
   --oc-size-small: 0.9375rem;
-  --oc-size-label: 0.8125rem; /* button and chip labels, never below 13px */
-  --oc-size-sub-s: 1.0625rem; /* subtitles S / M / L (landscape phone) */
+  --oc-size-label: 0.875rem;
+  --oc-size-sub-s: 1.0625rem;
   --oc-size-sub-m: 1.3125rem;
   --oc-size-sub-l: 1.625rem;
 
-  --oc-leading-tight: 1.1;
-  --oc-leading-body: 1.5;
-  --oc-tracking-label: 0.04em;
+  /* ---- Space ---- */
+  --oc-space-1: 4px;  --oc-space-2: 8px;  --oc-space-3: 12px; --oc-space-4: 16px;
+  --oc-space-5: 24px; --oc-space-6: 32px; --oc-space-7: 48px; --oc-space-8: 72px;
+  --oc-target: 48px;
+  --oc-gutter: max(18px, env(safe-area-inset-left));
 
-  /* ---- Space (4 px base; comfortable density) ---- */
-  --oc-space-1: 4px;
-  --oc-space-2: 8px;
-  --oc-space-3: 12px;
-  --oc-space-4: 16px;
-  --oc-space-5: 24px;
-  --oc-space-6: 32px;
-  --oc-space-7: 48px;
-  --oc-space-8: 72px;
-  --oc-target: 44px;          /* minimum touch target */
-  --oc-gutter: max(16px, env(safe-area-inset-left));
+  /* ---- Shape: clouds are soft, things you press are firm ---- */
+  --oc-radius-cloud: 28px;       /* cloud panels */
+  --oc-radius-control: 16px;     /* buttons, inputs, game tiles */
+  --oc-radius-chip: 10px;
+  --oc-radius-face: 50%;
 
-  /* ---- Shape ---- */
-  --oc-radius-ticket: 6px;    /* tickets, stubs, chips (punched, not pill) */
-  --oc-radius-control: 10px;  /* buttons, inputs, player bar */
-  --oc-radius-sheet: 22px;    /* top corners of the projection-booth sheet */
-  --oc-radius-face: 50%;      /* face bubbles only */
-  --oc-notch: 9px;            /* ticket side notches */
-
-  /* ---- Depth: offset + soft blur, never a glow ---- */
-  --oc-shadow-ticket: 0 10px 24px -8px #000000b3, 0 2px 4px #00000066;
-  --oc-shadow-sheet: 0 -12px 32px -12px #000000cc;
-  --oc-shadow-face: 0 6px 16px -4px #000000b3;
+  /* ---- Depth: things float above the sky; the shadow is sky-blue, offset down ---- */
+  --oc-float: 0 18px 30px -18px #1d4d7a8c, 0 2px 0 #ffffffb3 inset;
+  --oc-float-high: 0 28px 44px -20px #1d4d7a99;
+  --oc-press: 0 6px 12px -8px #1d4d7a8c;
 
   /* ---- Motion ---- */
   --oc-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --oc-ease-move: cubic-bezier(0.65, 0, 0.35, 1);
   --oc-dur-press: 120ms;
-  --oc-dur-control: 200ms;
-  --oc-dur-sheet: 320ms;
-  --oc-dur-rotate: 200ms;     /* Theatre re-layout on rotation (crossfade) */
-  --oc-dur-curtain: 3500ms;   /* the one authored moment; server openAt → curtainUntil */
-  --oc-dur-controls-hide: 3000ms;
+  --oc-dur-control: 220ms;
+  --oc-dur-sheet: 340ms;
+  --oc-dur-sky: 2400ms;          /* the sky changing time of day */
+  --oc-dur-drift: 140s;          /* one cloud layer crossing the screen */
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root {
-    --oc-dur-press: 0ms;
-    --oc-dur-control: 0ms;
-    --oc-dur-sheet: 0ms;
-    --oc-dur-rotate: 0ms;
-    /* the curtain keeps its 3.5 s timing as a crossfade (DESIGN.md, Motion) */
-  }
+  :root { --oc-dur-press: 0ms; --oc-dur-control: 0ms; --oc-dur-sheet: 0ms; --oc-dur-sky: 0ms; }
 }
 
-/* Browser surfaces carry the design too. */
-::selection { background: var(--oc-you); color: var(--oc-on-paper); }
-:focus-visible { outline: 2px solid var(--oc-paper); outline-offset: 3px; }
-html { background: var(--oc-ink); color: var(--oc-text); font-family: var(--oc-font-body); font-size: 100%; -webkit-text-size-adjust: 100%; }
-body { font-size: var(--oc-size-body); line-height: var(--oc-leading-body); caret-color: var(--oc-you); }
+::selection { background: var(--oc-you); color: var(--oc-ink); }
+:focus-visible { outline: 3px solid var(--oc-ink); outline-offset: 3px; border-radius: 6px; }
+html { background: var(--oc-horizon); color: var(--oc-ink); font-family: var(--oc-font-body); -webkit-text-size-adjust: 100%; }
+body { font-size: var(--oc-size-body); line-height: 1.5; caret-color: var(--oc-ink); }
 .oc-tnum { font-variant-numeric: tabular-nums; }
