@@ -165,17 +165,7 @@ export function buildInvite(i: { partnerName: string; ownerName: string; shareLi
   ].join("\n");
 }
 
-export type Access = "public" | "person" | "owner";
-
-const PUBLIC_EXACT = new Set(["/who", "/api/pair", "/style.css", "/icon.svg", "/favicon.ico"]);
-const OWNER_EXACT = new Set(["/setup", "/api/invite", "/api/partner", "/api/restart"]);
-
-/** Every route needs a person's token, except the ways in (eng review A4). */
-export function accessFor(pathname: string): Access {
-  if (pathname.startsWith("/join/") || pathname.startsWith("/manifest/") || PUBLIC_EXACT.has(pathname)) return "public";
-  if (OWNER_EXACT.has(pathname)) return "owner";
-  return "person";
-}
+// Which routes need which ticket: accessFor() in server/routes.ts (the route table).
 
 export const TOKEN_COOKIE_MAX_AGE_S = 400 * 24 * 3600;
 

@@ -12,7 +12,6 @@ import { WebSocketServer, type WebSocket } from "ws";
 import type { SavedSession, ServerMessage } from "../shared/protocol.js";
 import { readJson, readBody, safeJoin, sendFile, sendHtml, sendJson } from "./http-util.js";
 import {
-  accessFor,
   buildInvite,
   createIdentity,
   emptyIdentityData,
@@ -36,9 +35,11 @@ import { bitrateCapBps } from "./prep/bitrate.js";
 import { parseClientMessage } from "./room/messages.js";
 import { createMetricsWriter } from "./metrics/writer.js";
 import { badTicketPage, ICON_SVG, manifest, settingsPage, setupPage, ticketPage, whoPage } from "./pages.js";
+import { accessFor, findRoute, type HandlerName } from "./routes.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SPIKE_DIR = path.join(ROOT, "spike");
+const WEB_LIB_DIR = path.join(ROOT, "web", "lib");
 const DATA_DIR = path.resolve(process.env.DATA_DIR ?? path.join(ROOT, "data"));
 const MEDIA_DIR = path.resolve(process.env.MEDIA_DIR ?? path.join(ROOT, "media"));
 const LOG_FILE = path.join(DATA_DIR, "spike-log.jsonl");
@@ -128,69 +129,63 @@ async function listMedia(): Promise<string[]> {
   }
 }
 
-// ---------- routes ----------
-async function handlePublic(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
-  const p = url.pathname;
+// ---------- routes (the table lives in server/routes.ts) ----------
+interface Ctx {
+  req: IncomingMessage;
+  res: ServerResponse;
+  url: URL;
+  /** null only on public routes */
+  me: Person | null;
+}
+/** false: "not mine after all", the request falls through to the default answer */
+type Handler = (c: Ctx) => Promise<boolean | void> | boolean | void;
 
-  if (p.startsWith("/join/")) {
-    const who = identity.authenticate(decodeURIComponent(p.slice("/join/".length)));
-    if (!who) return sendHtml(res, 404, badTicketPage()), true;
-    sendHtml(res, 200, ticketPage(who, identity.partnerOf(who), url.searchParams.get("next")), { "Set-Cookie": cookieFor(who, req) });
-    return true;
-  }
-  if (p.startsWith("/manifest/") && p.endsWith(".webmanifest")) {
-    const who = identity.authenticate(decodeURIComponent(p.slice("/manifest/".length, -".webmanifest".length)));
-    if (!who) return res.writeHead(404).end(), true;
-    res.writeHead(200, { "Content-Type": "application/manifest+json", "Cache-Control": "no-store" });
-    res.end(manifest(who));
-    return true;
-  }
-  if (p === "/who") return sendHtml(res, 200, whoPage()), true;
-  if (p === "/api/pair" && req.method === "POST") {
-    const body = await readJson(req);
-    const result = identity.redeemPairCode(typeof body?.code === "string" ? body.code : "");
-    if (!result.ok) return sendJson(res, result.reason === "locked" ? 429 : 400, { error: result.reason }), true;
-    sendJson(res, 200, { name: result.person.name }, { "Set-Cookie": cookieFor(result.person, req) });
-    return true;
-  }
-  if (p === "/icon.svg") {
-    res.writeHead(200, { "Content-Type": "image/svg+xml" });
-    res.end(ICON_SVG);
-    return true;
-  }
-  if (p === "/style.css" || p === "/favicon.ico") {
-    await sendFile(req, res, path.join(SPIKE_DIR, "style.css"));
-    return true;
-  }
-  return false;
+/** The signed-in person on a non-public route (the dispatcher checked the cookie). */
+function signedIn(c: Ctx): Person {
+  if (!c.me) throw new Error(`no person on ${c.url.pathname}`);
+  return c.me;
 }
 
-async function handlePerson(req: IncomingMessage, res: ServerResponse, url: URL, me: Person): Promise<void> {
+/** Bench pages and scripts from spike/; "/" is the bench index. */
+const bench: Handler = ({ req, res, url }) => {
   const p = url.pathname;
-  if (p === "/api/restart" && req.method === "POST") {
-    if (me.role !== "owner") return void res.writeHead(403).end();
-    restartServer(me.name);
-    return sendJson(res, 202, { restarting: true });
-  }
-  if (await library.handle(req, res, url)) return;
-  if (await notify.handle(req, res, url, me)) return;
+  const file = safeJoin(SPIKE_DIR, p === "/" ? "/index.html" : p);
+  return file ? sendFile(req, res, file) : void res.writeHead(400).end();
+};
 
-  if (p === "/setup") {
-    return sendHtml(res, 200, setupPage(me, identity.partnerOf(me), identity.data().shareLink, joinUrl(me, req)));
-  }
-  if (p === "/api/me" && req.method === "POST") {
+const handlers: Record<HandlerName, Handler> = {
+  ticket: ({ req, res, url }) => {
+    const who = identity.authenticate(decodeURIComponent(url.pathname.slice("/join/".length)));
+    if (!who) return sendHtml(res, 404, badTicketPage());
+    sendHtml(res, 200, ticketPage(who, identity.partnerOf(who), url.searchParams.get("next")), { "Set-Cookie": cookieFor(who, req) });
+  },
+  manifest: ({ res, url }) => {
+    const p = url.pathname;
+    const who = identity.authenticate(decodeURIComponent(p.slice("/manifest/".length, -".webmanifest".length)));
+    if (!who) return void res.writeHead(404).end();
+    res.writeHead(200, { "Content-Type": "application/manifest+json", "Cache-Control": "no-store" });
+    res.end(manifest(who));
+  },
+  who: ({ res }) => sendHtml(res, 200, whoPage()),
+  pair: async ({ req, res }) => {
     const body = await readJson(req);
-    const renamed = identity.rename(me.id, typeof body?.name === "string" ? body.name : "");
-    return renamed ? sendJson(res, 200, { name: renamed.name }) : sendJson(res, 400, { error: "Type a name first." });
-  }
-  if (p === "/api/partner" && req.method === "POST") {
-    const body = await readJson(req);
-    const name = typeof body?.name === "string" ? body.name.trim().slice(0, 40) : "";
-    if (!name) return sendJson(res, 400, { error: "Give her a name first." });
-    const her = identity.setPartner(name);
-    return sendJson(res, 200, { name: her.name });
-  }
-  if (p === "/api/invite" && req.method === "POST") {
+    const result = identity.redeemPairCode(typeof body?.code === "string" ? body.code : "");
+    if (!result.ok) return sendJson(res, result.reason === "locked" ? 429 : 400, { error: result.reason });
+    sendJson(res, 200, { name: result.person.name }, { "Set-Cookie": cookieFor(result.person, req) });
+  },
+  icon: ({ res }) => {
+    res.writeHead(200, { "Content-Type": "image/svg+xml" });
+    res.end(ICON_SVG);
+  },
+  style: ({ req, res }) => sendFile(req, res, path.join(SPIKE_DIR, "style.css")),
+
+  setup: (c) => {
+    const me = signedIn(c);
+    sendHtml(c.res, 200, setupPage(me, identity.partnerOf(me), identity.data().shareLink, joinUrl(me, c.req)));
+  },
+  invite: async (c) => {
+    const { req, res } = c;
+    const me = signedIn(c);
     const body = await readJson(req);
     const her = identity.partnerOf(me);
     if (!her) return sendJson(res, 400, { error: "Save her name first (step 1)." });
@@ -203,38 +198,74 @@ async function handlePerson(req: IncomingMessage, res: ServerResponse, url: URL,
       shareLink: identity.data().shareLink!,
       joinUrl: joinUrl(her, req),
     });
-    return sendJson(res, 200, { text });
-  }
-  if (p === "/settings") {
+    sendJson(res, 200, { text });
+  },
+  partner: async ({ req, res }) => {
+    const body = await readJson(req);
+    const name = typeof body?.name === "string" ? body.name.trim().slice(0, 40) : "";
+    if (!name) return sendJson(res, 400, { error: "Give her a name first." });
+    const her = identity.setPartner(name);
+    sendJson(res, 200, { name: her.name });
+  },
+  restart: (c) => {
+    const me = signedIn(c);
+    if (me.role !== "owner") return void c.res.writeHead(403).end();
+    restartServer(me.name);
+    sendJson(c.res, 202, { restarting: true });
+  },
+
+  library: ({ req, res, url }) => library.handle(req, res, url),
+  notify: (c) => notify.handle(c.req, c.res, c.url, signedIn(c)),
+  rename: async (c) => {
+    const body = await readJson(c.req);
+    const renamed = identity.rename(signedIn(c).id, typeof body?.name === "string" ? body.name : "");
+    return renamed ? sendJson(c.res, 200, { name: renamed.name }) : sendJson(c.res, 400, { error: "Type a name first." });
+  },
+  settings: (c) => {
+    const me = signedIn(c);
     const partner = identity.partnerOf(me);
-    return sendHtml(res, 200, settingsPage(me, partner, partner ? identity.pairCodeFor(partner.id) : null));
-  }
-
-  if (req.method === "POST" && p === "/api/log") {
-    const body = await readBody(req, MAX_LOG_BYTES);
+    sendHtml(c.res, 200, settingsPage(me, partner, partner ? identity.pairCodeFor(partner.id) : null));
+  },
+  log: async (c) => {
+    const body = await readBody(c.req, MAX_LOG_BYTES);
     const parsed = body === null ? { ok: false as const, reason: "too-large" } : parseClientLog(body, Date.now());
-    if (!parsed.ok) return void res.writeHead(400).end(parsed.reason);
-    await writeLog({ ...parsed.entry, by: me.name });
-    return void res.writeHead(204).end();
-  }
-  if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(405).end();
-
-  if (p === "/api/media") return sendJson(res, 200, await listMedia());
-  if (p.startsWith("/media/")) {
-    const file = safeJoin(MEDIA_DIR, p.slice("/media".length));
+    if (!parsed.ok) return void c.res.writeHead(400).end(parsed.reason);
+    await writeLog({ ...parsed.entry, by: signedIn(c).name });
+    c.res.writeHead(204).end();
+  },
+  mediaList: async ({ res }) => sendJson(res, 200, await listMedia()),
+  mediaFile: ({ req, res, url }) => {
+    const file = safeJoin(MEDIA_DIR, url.pathname.slice("/media".length));
     return file ? sendFile(req, res, file) : void res.writeHead(400).end();
-  }
+  },
   // hls.js plays the prepared films in browsers without native HLS (Chrome/Edge on the PC).
-  if (p === "/vendor/hls.min.js") return sendFile(req, res, path.join(ROOT, "node_modules", "hls.js", "dist", "hls.min.js"));
-  const file = safeJoin(SPIKE_DIR, p === "/" ? "/index.html" : p);
-  return file ? sendFile(req, res, file) : void res.writeHead(400).end();
-}
+  hls: ({ req, res }) => sendFile(req, res, path.join(ROOT, "node_modules", "hls.js", "dist", "hls.min.js")),
+  // The shared client modules (web/lib) the bench pages import.
+  webLib: ({ req, res, url }) => {
+    const file = safeJoin(WEB_LIB_DIR, url.pathname.slice("/lib".length));
+    return file ? sendFile(req, res, file) : void res.writeHead(400).end();
+  },
+  // The upgrade itself belongs to the WebSocket server (below); plain HTTP on
+  // /ws gets the same answer as any missing bench file.
+  websocket: bench,
+  bench,
+};
+
+/** No route took it: 405 for anything but a read, else a bench file. */
+const fallback: Handler = (c) => {
+  if (c.req.method !== "GET" && c.req.method !== "HEAD") return void c.res.writeHead(405).end();
+  return bench(c);
+};
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://local");
+  const method = req.method ?? "GET";
   try {
     const access = accessFor(url.pathname);
-    if (access === "public" && (await handlePublic(req, res, url))) return;
+    if (access === "public") {
+      const open = findRoute(method, url.pathname, false);
+      if (open) return void (await handlers[open.handler]({ req, res, url, me: null }));
+    }
 
     const me = personFrom(req);
     if (!me) {
@@ -243,7 +274,10 @@ const server = createServer(async (req, res) => {
       return void res.writeHead(401).end();
     }
     if (access === "owner" && me.role !== "owner") return void res.writeHead(403).end();
-    await handlePerson(req, res, url, me);
+    const ctx: Ctx = { req, res, url, me };
+    const route = findRoute(method, url.pathname, true);
+    if (route && (await handlers[route.handler](ctx)) !== false) return;
+    await fallback(ctx);
   } catch (err) {
     console.error(err);
     if (!res.headersSent) res.writeHead(500);

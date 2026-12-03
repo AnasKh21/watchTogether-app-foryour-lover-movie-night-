@@ -73,6 +73,40 @@ On the cinema page: **Load film → Play**, turn the phone sideways, and go thro
 2. `tailscale ip -4` is the same address as `turnIp` in `data/config.json`. If not, run `ops/setup.sh` again (it rewrites the relay config and restarts coturn).
 3. Still stuck: `docker compose -f ops/compose.yaml logs coturn | tail -50` and send me that.
 
+## Routes
+
+Every address the app answers. The real table is `server/routes.ts`; this copy must match it (`test/routes.test.ts` checks paths, methods, access and handler). A request goes to the first row whose path and method match; `*` matches anything, slashes included.
+
+Access: **public** needs nothing (the ways in), **person** needs either ticket (no cookie: a page asks "Who are you?", anything else gets 401), **owner** answers 403 to her. A public path asked with another method falls through to the person rows. A request no row takes gets 405 unless it is a read (GET/HEAD), which goes to the bench files.
+
+| Path | Methods | Access | Handler | What |
+|---|---|---|---|---|
+| `/join/*` | any | public | ticket | Ticket link: sets the ticket cookie, shows the ticket page (404 page for an unknown token) |
+| `/manifest/*.webmanifest` | any | public | manifest | Home Screen app manifest for that ticket |
+| `/who` | any | public | who | Who are you? (pair code form) |
+| `/api/pair` | POST | public | pair | Redeem a pair code: sets the ticket cookie |
+| `/icon.svg` | any | public | icon | App icon |
+| `/style.css` | any | public | style | Bench stylesheet (spike/style.css) |
+| `/favicon.ico` | any | public | style | Answered with spike/style.css |
+| `/setup` | any | owner | setup | Invite setup page |
+| `/api/invite` | POST | owner | invite | Save the Tailscale share link, build the invite text |
+| `/api/partner` | POST | owner | partner | Set her name (creates her ticket) |
+| `/api/restart` | POST | owner | restart | Restart cinema: save the film position, exit 75, run.sh starts the latest code |
+| `/ws` | GET | person | websocket | WebSocket upgrade (room, evening, call signalling); plain HTTP gets the bench 404 |
+| `/api/films` | any | person | library | Film catalogue (Jellyfin + film store) |
+| `/api/films/*` | any | person | library | Poster (GET), prepare and keep (POST); anything else 404 |
+| `/films/*` | any | person | library | Prepared HLS files: master, renditions, segments (held while preparing), subtitles |
+| `/sw.js` | any | person | notify | Service worker (push only, no fetch handler) |
+| `/api/push/*` | any | person | notify | Web Push: key (GET), subscribe, unsubscribe, test (POST) |
+| `/api/me` | POST | person | rename | Change my name |
+| `/settings` | any | person | settings | Settings page (pair code for the other person) |
+| `/api/log` | POST | person | log | Phone log over HTTP (fallback for the socket) → data/spike-log.jsonl |
+| `/api/media` | GET, HEAD | person | mediaList | List of your own files in media/ |
+| `/media/*` | GET, HEAD | person | mediaFile | A file from media/, with byte ranges |
+| `/vendor/hls.min.js` | GET, HEAD | person | hls | hls.js for browsers without native HLS |
+| `/lib/*` | GET, HEAD | person | webLib | Shared client modules from web/lib/ |
+| `/*` | GET, HEAD | person | bench | Bench pages and scripts from spike/ (/ is spike/index.html) |
+
 ## Later
 
 Setting up Jellyfin's library and showing the camera in the app come with the next build steps (T6, T7).

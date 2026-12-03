@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { safeNext } from "../server/pages.js";
-import { accessFor, buildInvite, createIdentity, emptyIdentityData, isSecureRequest, parseCookies, PAIR_MAX_FAILURES, PAIR_WINDOW_MS, tokenCookie } from "../server/identity.js";
+import { buildInvite, createIdentity, emptyIdentityData, isSecureRequest, parseCookies, PAIR_MAX_FAILURES, PAIR_WINDOW_MS, tokenCookie } from "../server/identity.js";
+import { accessFor } from "../server/routes.js";
 
 function setup(startMs = 1_000_000) {
   let now = startMs;

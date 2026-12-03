@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import {
   MAX_CANDIDATE_BYTES,
@@ -165,9 +163,9 @@ describe("routeSignal", () => {
   });
 });
 
-// The browser half of the call (spike/call.js) is plain JS on a global. Its
-// pure helpers load fine in a bare VM context (no DOM, no WebRTC needed).
-describe("spike/call.js helpers", () => {
+// The browser half of the call (web/lib/call.js) is a plain JS module. Its
+// pure helpers load fine in Node (no DOM, no WebRTC needed).
+describe("web/lib/call.js helpers", async () => {
   interface CallHelpers {
     isPolite(a: string, b: string): boolean;
     recoveryFor(pc: { signalingState: string; connectionState: string; hasRemoteDescription: boolean }, polite: boolean): string;
@@ -175,9 +173,8 @@ describe("spike/call.js helpers", () => {
     turnRefreshDelay(expiresAt: number, now: number): number;
     candidateType(line: unknown): string | null;
   }
-  const sandbox: { OurCall?: CallHelpers } = {};
-  runInNewContext(readFileSync(new URL("../../spike/call.js", import.meta.url), "utf8"), sandbox);
-  const call = sandbox.OurCall!;
+  // A computed specifier: the web modules are typed by tsconfig.web.json, not here.
+  const call = (await import(new URL("../../web/lib/call.js", import.meta.url).href)) as CallHelpers;
 
   it("gives exactly one polite side, the same whichever phone asks", () => {
     for (const [a, b] of [["own", "her"], ["p1", "p2"], ["Zed", "abe"], ["x9", "x10"]] as const) {
