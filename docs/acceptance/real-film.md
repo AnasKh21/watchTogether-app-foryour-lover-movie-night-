@@ -13,7 +13,7 @@ The first check of the v1 plan (Order step 0): one real film taller than 720p wi
 | File | `media/Tears of Steel (2012)/Tears of Steel (2012).mov` |
 | Source size | 1920 × 800 (2.4:1 scope frame), 12 min 14 s, H.264: the main rendition is 800 px tall, the fallback 720p, so the two can be told apart |
 | Subtitles | sidecar SRT: en, fr, es, de (from download.blender.org/demo/movies/ToS/subtitles/) |
-| Prepared by the app on | |
+| Prepared by the app on | 2026-12-03: main 1920 × 800 at 5.5 Mbit/s, fallback 1728 × 720 at 2.75 Mbit/s, subtitles eng, fra, spa, deu |
 
 ## Assignment (the design doc asks for these)
 
@@ -41,7 +41,7 @@ The first check of the v1 plan (Order step 0): one real film taller than 720p wi
 
 ## Subtitles: 10 lines from the screen recording
 
-Pick 10 lines spread over the 10 minutes. "On screen" is when the line appears in the recording, measured from the film's position shown on the bench; "Cue" is the cue start in the prepared `.vtt` (`data/films/<id>/subs/en.vtt`).
+Pick 10 lines spread over the 10 minutes. "On screen" is when the line appears in the recording, measured from the film's position shown on the bench; "Cue" is the cue start in the prepared `.vtt` (`data/prepared/<filmId>/subs/eng.vtt`; Tears of Steel is `de1c780f3b47459f`).
 
 | # | Line (first words) | Cue start (s) | On screen (s) | Delta (ms) | ≤ 300 ms? |
 |---|---|---|---|---|---|
