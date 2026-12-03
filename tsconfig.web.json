@@ -1,0 +1,17 @@
+{
+  // The browser side: web/lib is plain JS (no build step) checked with JSDoc
+  // types imported from shared/. Part of `make check`.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["dom", "dom.iterable", "es2022"],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": ["web/lib"]
+}

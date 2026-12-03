@@ -1,12 +1,14 @@
 // Sync test client for the room engine (shared/protocol.ts). Plain JS.
-"use strict";
+// The socket, the film loader and the call come from web/lib.
+import { createSocket } from "/lib/socket.js";
+import { createPlayer, usesHlsJs } from "/lib/player.js";
+import { createCall } from "/lib/call.js";
 
 const $ = (id) => document.getElementById(id);
 const film = $("film");
 const APPLE = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8";
 const sources = { apple: APPLE };
 
-let ws = null;
 let bootId = null;   // the server's boot id from hello
 let leftByMe = false; // I pressed Leave
 let me = null;
@@ -17,12 +19,21 @@ let playTimer = null;
 let lastSeekLatencyMs;
 let lastSnapshotLog = "";
 
+const socket = createSocket({
+  onOpen: () => {
+    setConn("on", "connected");
+    for (let i = 0; i < 5; i++) setTimeout(() => send({ type: "ping", clientSentAt: Date.now() }), i * 250);
+    call.onSocketOpen();
+  },
+  onClose: () => { setConn("off", "offline, retrying"); call.onSocketClose(); },
+  onMessage: (msg) => onMessage(msg),
+});
+const send = socket.send;
 const serverNow = () => Date.now() + offsetMs;
-const send = (m) => ws && ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m));
 const log = (check, event, data) => send({ type: "log", check, event, data });
 
-// ---------- the two faces (spike/call.js) ----------
-const call = window.OurCall.createCall({
+// ---------- the two faces (web/lib/call.js) ----------
+const call = createCall({
   send,
   log,
   serverNow,
@@ -87,17 +98,6 @@ loadFilms();
 setInterval(() => { if (catalogue.some((f) => f.prepState === "preparing" || f.prepState === "queued")) loadFilms(); }, 3000);
 
 // ---------- socket ----------
-function connect() {
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  ws = new WebSocket(`${proto}://${location.host}/ws`);
-  ws.onopen = () => {
-    setConn("on", "connected");
-    for (let i = 0; i < 5; i++) setTimeout(() => send({ type: "ping", clientSentAt: Date.now() }), i * 250);
-    call.onSocketOpen();
-  };
-  ws.onclose = () => { setConn("off", "offline, retrying"); call.onSocketClose(); setTimeout(connect, 1500); };
-  ws.onmessage = (ev) => onMessage(JSON.parse(ev.data));
-}
 function setConn(cls, text) { $("conn").className = "chip " + cls; $("conn").lastElementChild.textContent = text; }
 
 let bestRtt = Infinity;
@@ -137,45 +137,14 @@ function bufferedAhead() {
   return 0;
 }
 
-// ---------- loading a film: native HLS on iPhone/Safari, hls.js elsewhere ----------
-// Chrome/Edge on the PC claim "maybe" for HLS but fail (error 4), so any
-// non-Apple browser with MediaSource uses hls.js. Safari keeps its own player.
-let hls = null;
+// ---------- loading a film: native HLS on iPhone/Safari, hls.js elsewhere (web/lib/player.js) ----------
+const player = createPlayer(film);
 let currentPrep = null;
-const isApple = /^Apple/.test(navigator.vendor || "");
-const useHlsJs = (url) => /\.m3u8($|\?)/.test(url) && !isApple && window.Hls && Hls.isSupported();
 
 function sourceFor(filmId) {
   if (filmId === "apple") return APPLE;
   if (/^[0-9a-f]{16}$/.test(filmId)) return `/films/${filmId}/master.m3u8`;
   return sources[filmId] || null;
-}
-
-function loadSource(url, timeoutMs = 20000) {
-  return new Promise((resolve, reject) => {
-    if (hls) { hls.destroy(); hls = null; }
-    const ok = () => done();
-    const bad = () => done(new Error(`video error ${film.error ? film.error.code : "?"}`));
-    const t = setTimeout(() => done(new Error("timed out")), timeoutMs);
-    function done(err) {
-      clearTimeout(t);
-      film.removeEventListener("loadedmetadata", ok);
-      film.removeEventListener("error", bad);
-      if (err) reject(err); else resolve();
-    }
-    film.addEventListener("loadedmetadata", ok);
-    film.addEventListener("error", bad);
-    if (useHlsJs(url)) {
-      hls = new Hls({ enableWorker: true });
-      hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) done(new Error(`hls.js ${d.type}/${d.details}`)); });
-      hls.loadSource(url);
-      hls.attachMedia(film);
-    } else {
-      film.removeAttribute("src");
-      film.src = url;
-      film.load();
-    }
-  });
 }
 
 async function onPrepare({ prepareId, filmId, positionS }) {
@@ -188,15 +157,15 @@ async function onPrepare({ prepareId, filmId, positionS }) {
     try {
       if (!url) throw new Error("unknown film");
       currentFilm = filmId;
-      await loadSource(url);
+      await player.load(url);
     } catch (e) {
       currentFilm = null;
-      log("film", "load-failed", { filmId, error: e.message, player: url && useHlsJs(url) ? "hls.js" : "native" });
+      log("film", "load-failed", { filmId, error: e.message, player: url && usesHlsJs(url) ? "hls.js" : "native" });
       $("filmStatus").textContent = `This screen can't load the film (${e.message}).`;
       return; // no ack: the room shows "waiting for the other screen"
     }
     if (stale()) return;
-    log("film", "loaded", { filmId, player: useHlsJs(url) ? "hls.js" : "native" });
+    log("film", "loaded", { filmId, player: usesHlsJs(url) ? "hls.js" : "native" });
   }
   film.pause();
   if (Math.abs(film.currentTime - positionS) > 0.05) {
@@ -339,7 +308,7 @@ document.addEventListener("visibilitychange", () => {
     return;
   }
   send({ type: "beat" }); // back: clears "away" at once
-  if (ws && ws.readyState !== WebSocket.OPEN) { try { ws.close(); } catch {} }
+  socket.revive();
   call.onVisible();
 });
 
@@ -358,7 +327,7 @@ $("start").onclick = async () => {
 // ---------- recovery: Resync → Leave → Restart ----------
 $("resyncBtn").onclick = () => {
   $("recoverHint").textContent = "Resyncing both screens…";
-  if (!ws || ws.readyState !== WebSocket.OPEN) { try { ws && ws.close(); } catch {} } // onclose reconnects
+  socket.revive(); // a socket that isn't open: close it, onclose reconnects
   send({ type: "resync" });
   call.onVisible(); // re-check camera and restart the call's connection
   log("recover", "resync", {});
@@ -403,4 +372,4 @@ if (film.textTracks) film.textTracks.addEventListener("addtrack", wireSubtitles)
 function once(el, ev) { return new Promise((r) => el.addEventListener(ev, r, { once: true })); }
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
-connect();
+socket.connect();

@@ -1,7 +1,9 @@
 // Our Cinema iPhone spike (build task T1). Plain JS, no build step.
 // Every result goes to the laptop over the WebSocket (eng review O3: no Mac,
-// so no Safari Web Inspector), with an HTTP fallback.
-"use strict";
+// so no Safari Web Inspector), with an HTTP fallback. The socket and the
+// clock come from web/lib.
+import { createSocket } from "/lib/socket.js";
+import { createClock } from "/lib/clock.js";
 
 const $ = (id) => document.getElementById(id);
 const film = $("film");
@@ -9,17 +11,15 @@ const face = $("face");
 const conn = $("conn");
 
 // ---------- logging ----------
-let ws = null;
 const queue = [];
 
 function log(check, event, data) {
   const msg = { type: "log", check, event, data };
-  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
-  else queue.push(msg);
+  if (!socket.send(msg)) queue.push(msg);
 }
 
 function flushQueue() {
-  while (queue.length && ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(queue.shift()));
+  while (queue.length && socket.isOpen()) socket.send(queue.shift());
 }
 
 // If the socket is down when the page hides, don't lose what's queued.
@@ -33,64 +33,30 @@ function flushOverHttp() {
 window.addEventListener("error", (e) => log("err", "error", { message: String(e.message), at: `${e.filename}:${e.lineno}` }));
 window.addEventListener("unhandledrejection", (e) => log("err", "rejection", { message: String(e.reason && e.reason.message || e.reason) }));
 
-// ---------- WebSocket with reconnect + clock offset ----------
-let wsOpenWaiters = [];
-let pingTimer = null;
-
+// ---------- WebSocket with reconnect + clock offset (web/lib) ----------
 function setConn(state, text) {
   conn.className = "chip " + state;
   conn.lastElementChild.textContent = text;
 }
 
-function connect() {
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  ws = new WebSocket(`${proto}://${location.host}/ws`);
-  ws.onopen = () => {
+const socket = createSocket({
+  onOpen: () => {
     setConn("on", "laptop connected");
     flushQueue();
-    wsOpenWaiters.forEach((r) => r());
-    wsOpenWaiters = [];
-    measureClock();
-  };
-  ws.onmessage = (ev) => {
-    const msg = JSON.parse(ev.data);
-    if (msg.type === "pong") onPong(msg);
-  };
-  ws.onclose = () => {
+    clock.measure();
+  },
+  onMessage: (msg) => {
+    if (msg.type === "pong") clock.onPong(msg);
+  },
+  onClose: () => {
     setConn("off", "laptop offline, retrying");
-    clearInterval(pingTimer);
-    setTimeout(connect, 1500);
-  };
-}
-
-function waitForSocket(timeoutMs) {
-  if (ws && ws.readyState === WebSocket.OPEN) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const t = setTimeout(() => resolve(false), timeoutMs);
-    wsOpenWaiters.push(() => { clearTimeout(t); resolve(true); });
-  });
-}
-
-const rtts = [];
-function measureClock() {
-  rtts.length = 0;
-  let n = 0;
-  clearInterval(pingTimer);
-  pingTimer = setInterval(() => {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ type: "ping", clientSentAt: Date.now() }));
-    if (++n >= 5) clearInterval(pingTimer);
-  }, 300);
-}
-function onPong({ clientSentAt, serverTime }) {
-  const now = Date.now();
-  const rtt = now - clientSentAt;
-  rtts.push({ rtt, offset: serverTime - (clientSentAt + rtt / 2) });
-  if (rtts.length === 5) {
-    const best = rtts.reduce((a, b) => (a.rtt <= b.rtt ? a : b));
-    log("clock", "offset", { bestRttMs: best.rtt, offsetMs: Math.round(best.offset), rtts: rtts.map((r) => r.rtt) });
-  }
-}
+    clock.stop();
+  },
+});
+const clock = createClock({
+  send: socket.send,
+  onMeasured: (m) => log("clock", "offset", m),
+});
 
 // ---------- device ----------
 const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
@@ -314,14 +280,14 @@ document.addEventListener("visibilitychange", async () => {
   const t0 = performance.now();
   const before = {
     awayMs,
-    socket: ws ? ["connecting", "open", "closing", "closed"][ws.readyState] : "none",
+    socket: socket.state(),
     camera: stream ? stream.getVideoTracks().map((t) => t.readyState).join(",") : "off",
     audio: audioCtx ? audioCtx.state : "not routed",
     filmPaused: film.paused,
   };
 
   // Reconnect sequence (design): socket → camera → audio → wake lock.
-  const socketOk = await waitForSocket(10000);
+  const socketOk = await socket.waitOpen(10000);
   let cameraOk = !stream;
   if (stream && stream.getVideoTracks().some((t) => t.readyState === "ended")) {
     try { await startCamera("restore"); cameraOk = true; } catch { cameraOk = false; }
@@ -343,4 +309,4 @@ document.addEventListener("visibilitychange", async () => {
   mark("S8", socketOk && cameraOk && audioOk && restoredMs <= 5000 ? "pass" : "fail");
 });
 
-connect();
+socket.connect();

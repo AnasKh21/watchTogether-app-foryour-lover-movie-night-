@@ -104,6 +104,7 @@ Access: **public** needs nothing (the ways in), **person** needs either ticket (
 | `/api/media` | GET, HEAD | person | mediaList | List of your own files in media/ |
 | `/media/*` | GET, HEAD | person | mediaFile | A file from media/, with byte ranges |
 | `/vendor/hls.min.js` | GET, HEAD | person | hls | hls.js for browsers without native HLS |
+| `/lib/*` | GET, HEAD | person | webLib | Shared client modules from web/lib/ |
 | `/*` | GET, HEAD | person | bench | Bench pages and scripts from spike/ (/ is spike/index.html) |
 
 ## Later

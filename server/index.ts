@@ -39,6 +39,7 @@ import { accessFor, findRoute, type HandlerName } from "./routes.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SPIKE_DIR = path.join(ROOT, "spike");
+const WEB_LIB_DIR = path.join(ROOT, "web", "lib");
 const DATA_DIR = path.resolve(process.env.DATA_DIR ?? path.join(ROOT, "data"));
 const MEDIA_DIR = path.resolve(process.env.MEDIA_DIR ?? path.join(ROOT, "media"));
 const LOG_FILE = path.join(DATA_DIR, "spike-log.jsonl");
@@ -239,6 +240,11 @@ const handlers: Record<HandlerName, Handler> = {
   },
   // hls.js plays the prepared films in browsers without native HLS (Chrome/Edge on the PC).
   hls: ({ req, res }) => sendFile(req, res, path.join(ROOT, "node_modules", "hls.js", "dist", "hls.min.js")),
+  // The shared client modules (web/lib) the bench pages import.
+  webLib: ({ req, res, url }) => {
+    const file = safeJoin(WEB_LIB_DIR, url.pathname.slice("/lib".length));
+    return file ? sendFile(req, res, file) : void res.writeHead(400).end();
+  },
   // The upgrade itself belongs to the WebSocket server (below); plain HTTP on
   // /ws gets the same answer as any missing bench file.
   websocket: bench,

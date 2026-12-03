@@ -63,7 +63,7 @@ describe("findRoute (dispatch)", () => {
   });
 
   it("never answers a person route without a cookie", () => {
-    for (const p of ["/", "/settings", "/api/me", "/media/a.mp4", "/setup"]) {
+    for (const p of ["/", "/settings", "/api/me", "/lib/socket.js", "/media/a.mp4", "/setup"]) {
       expect(handler("GET", p, false), p).toBeNull();
     }
   });
@@ -84,7 +84,8 @@ describe("findRoute (dispatch)", () => {
     expect(handler("POST", "/api/push/subscribe", true)).toBe("notify");
   });
 
-  it("serves the bench files", () => {
+  it("serves web/lib and the bench files", () => {
+    expect(handler("GET", "/lib/clock.js", true)).toBe("webLib");
     expect(handler("GET", "/", true)).toBe("bench");
     expect(handler("GET", "/sync.html", true)).toBe("bench");
     expect(handler("GET", "/ws", true)).toBe("websocket");

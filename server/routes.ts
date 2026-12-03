@@ -32,6 +32,7 @@ export type HandlerName =
   | "mediaList"
   | "mediaFile"
   | "hls"
+  | "webLib"
   | "websocket"
   | "bench";
 
@@ -76,6 +77,7 @@ export const ROUTES: readonly Route[] = [
   { path: "/api/media", methods: READ, access: "person", handler: "mediaList", what: "List of your own files in media/" },
   { path: "/media/*", methods: READ, access: "person", handler: "mediaFile", what: "A file from media/, with byte ranges" },
   { path: "/vendor/hls.min.js", methods: READ, access: "person", handler: "hls", what: "hls.js for browsers without native HLS" },
+  { path: "/lib/*", methods: READ, access: "person", handler: "webLib", what: "Shared client modules from web/lib/" },
   { path: "/*", methods: READ, access: "person", handler: "bench", what: "Bench pages and scripts from spike/ (/ is spike/index.html)" },
 ];
 
