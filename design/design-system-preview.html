@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Our Cinema · design system preview</title>
+<link rel="stylesheet" href="../web/tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--oc-ink); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 var(--oc-space-4); }
+  h1, h2, h3, p { margin: 0; }
+  section { padding: var(--oc-space-8) 0 var(--oc-space-7); border-top: 1px solid var(--oc-line); }
+  .sec-title { font: 700 var(--oc-size-heading)/1.25 var(--oc-font-body); margin-bottom: var(--oc-space-2); }
+  .sec-lede { color: var(--oc-text-muted); max-width: 62ch; margin-bottom: var(--oc-space-6); }
+  .muted { color: var(--oc-text-muted); }
+
+  /* ---------- marquee ---------- */
+  .marquee { min-height: 92vh; display: grid; align-content: center; gap: var(--oc-space-5); padding: var(--oc-space-8) 0; position: relative; overflow: hidden; }
+  .marquee::before { /* curtain edges, physical velvet folds */
+    content: ""; position: absolute; inset: 0 auto 0 0; width: min(14vw, 140px);
+    background: repeating-linear-gradient(90deg, var(--oc-velvet-deep) 0 14px, var(--oc-velvet) 14px 30px, #5a1829 30px 40px);
+    box-shadow: 12px 0 24px -12px #000;
+  }
+  .marquee::after { content: ""; position: absolute; inset: 0 0 0 auto; width: min(14vw, 140px);
+    background: repeating-linear-gradient(270deg, var(--oc-velvet-deep) 0 14px, var(--oc-velvet) 14px 30px, #5a1829 30px 40px);
+    box-shadow: -12px 0 24px -12px #000; }
+  .marquee .inner { padding: 0 min(18vw, 170px); display: grid; gap: var(--oc-space-5); justify-items: start; }
+  .marquee h1 { font: 400 var(--oc-size-marquee)/var(--oc-leading-tight) var(--oc-font-display); color: var(--oc-paper); }
+  .marquee h1 .you { color: var(--oc-you); } .marquee h1 .her { color: var(--oc-her); }
+  .marquee p { max-width: 46ch; color: var(--oc-text-muted); font-size: 1.125rem; }
+  .status { display: inline-flex; gap: var(--oc-space-2); align-items: center; font-size: var(--oc-size-small); color: var(--oc-text-muted); }
+  .status b { color: var(--oc-text); font-weight: 600; }
+
+  /* ---------- buttons, chips, banners ---------- */
+  .btn { appearance: none; border: 0; min-height: 48px; padding: 0 var(--oc-space-5); border-radius: var(--oc-radius-control);
+    font: 600 1rem/1 var(--oc-font-body); letter-spacing: 0.01em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: var(--oc-space-2);
+    transition: transform var(--oc-dur-press) var(--oc-ease-out), background var(--oc-dur-press) var(--oc-ease-out); }
+  .btn:active { transform: translateY(1px); }
+  .btn-paper { background: var(--oc-paper); color: var(--oc-on-paper); box-shadow: var(--oc-shadow-ticket); }
+  .btn-paper:active { background: var(--oc-paper-press); }
+  .btn-quiet { background: transparent; color: var(--oc-text); box-shadow: inset 0 0 0 1px var(--oc-text-muted); }
+  .btn-velvet { background: var(--oc-velvet); color: var(--oc-text); }
+  .btn[disabled] { opacity: .4; cursor: not-allowed; }
+  .row { display: flex; flex-wrap: wrap; gap: var(--oc-space-3); align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: var(--oc-radius-ticket);
+    background: var(--oc-ink-raised); color: var(--oc-text); font: 600 var(--oc-size-label)/1 var(--oc-font-body); letter-spacing: var(--oc-tracking-label);
+    -webkit-mask: radial-gradient(circle 4px at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 4px at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat; }
+  .chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--oc-ok); }
+  .strip { display: flex; align-items: center; gap: var(--oc-space-3); padding: 10px var(--oc-space-4); border-radius: 0 0 var(--oc-radius-control) var(--oc-radius-control);
+    background: var(--oc-ink-raised); font-size: var(--oc-size-small); border-top: 2px solid var(--oc-line); }
+  .strip.you { background: linear-gradient(var(--oc-you-soft), var(--oc-you-soft)), var(--oc-ink-raised); border-top-color: var(--oc-you); }
+  .strip.her { background: linear-gradient(var(--oc-her-soft), var(--oc-her-soft)), var(--oc-ink-raised); border-top-color: var(--oc-her); }
+  .strip b { font-weight: 700; } .strip .you-t { color: var(--oc-you); } .strip .her-t { color: var(--oc-her); }
+  .strips { display: grid; gap: var(--oc-space-3); max-width: 520px; }
+
+  /* ---------- type ---------- */
+  .type-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--oc-space-6); }
+  .spec { border-top: 1px solid var(--oc-line); padding-top: var(--oc-space-3); margin-bottom: var(--oc-space-5); }
+  .spec .meta { font: 600 var(--oc-size-label)/1.4 var(--oc-font-body); letter-spacing: var(--oc-tracking-label); color: var(--oc-text-muted); margin-bottom: var(--oc-space-2); }
+  .t-marquee { font: 400 var(--oc-size-marquee)/1.05 var(--oc-font-display); color: var(--oc-paper); }
+  .t-title { font: 400 var(--oc-size-title)/1.1 var(--oc-font-display); }
+  .t-heading { font: 700 var(--oc-size-heading)/1.25 var(--oc-font-body); }
+  .t-body { max-width: 58ch; }
+  .t-label { font: 600 var(--oc-size-label)/1.4 var(--oc-font-body); letter-spacing: var(--oc-tracking-label); }
+  .t-time { font: 500 1.25rem/1 var(--oc-font-body); font-variant-numeric: tabular-nums; }
+
+  /* ---------- palette ---------- */
+  .palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--oc-space-3); }
+  .sw { border-radius: var(--oc-radius-control); overflow: hidden; background: var(--oc-ink-raised); }
+  .sw i { display: block; height: 72px; }
+  .sw div { padding: 10px 12px 12px; font-size: var(--oc-size-small); }
+  .sw b { display: block; font-weight: 600; } .sw span { color: var(--oc-text-muted); font-variant-numeric: tabular-nums; }
+
+  /* ---------- phones ---------- */
+  .screens { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--oc-space-6); align-items: start; }
+  .phone { width: 100%; max-width: 330px; aspect-ratio: 9 / 19.5; margin: 0 auto; border-radius: 44px; padding: 10px; background: #1b2329;
+    box-shadow: 0 30px 60px -24px #000, inset 0 0 0 1px #2e3a42; }
+  .phone .scr { position: relative; height: 100%; border-radius: 34px; overflow: hidden; background: var(--oc-ink); display: flex; flex-direction: column; }
+  .phone .notch { position: absolute; top: 10px; left: 50%; translate: -50% 0; width: 96px; height: 26px; border-radius: 20px; background: #000; z-index: 3; }
+  .cap { text-align: center; margin-top: var(--oc-space-3); font-size: var(--oc-size-small); color: var(--oc-text-muted); }
+  .cap b { color: var(--oc-text); font-weight: 600; }
+
+  /* ticket screen */
+  .ticket-scr { padding: 56px 18px 22px; gap: 14px; }
+  .ticket { position: relative; background: var(--oc-paper); color: var(--oc-on-paper); border-radius: var(--oc-radius-ticket); box-shadow: var(--oc-shadow-ticket);
+    padding: 18px 18px 14px; display: grid; gap: 10px;
+    -webkit-mask: radial-gradient(circle var(--oc-notch) at 0 68%, #0000 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle var(--oc-notch) at 100% 68%, #0000 97%, #000) right / 51% 100% no-repeat; }
+  .ticket .house { font: 600 11px/1 var(--oc-font-body); letter-spacing: .12em; text-transform: uppercase; opacity: .72; }
+  .ticket .film { font: 400 26px/1.05 var(--oc-font-display); }
+  .ticket .meta { display: flex; justify-content: space-between; font-size: 13px; opacity: .78; }
+  .ticket .perf { border-top: 2px dashed #1d1a1440; margin: 2px -18px 0; }
+  .ticket .seats { display: flex; justify-content: space-between; font: 600 13px/1.3 var(--oc-font-body); }
+  .seat-you { color: #8a5400; } .seat-her { color: #a3354f; }
+  .consent { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; padding: 12px 14px; border-radius: var(--oc-radius-control); background: var(--oc-ink-raised); }
+  .consent small { display: block; color: var(--oc-text-muted); font-size: 12.5px; margin-top: 2px; }
+  .toggle { flex: none; width: 46px; height: 28px; border-radius: 14px; background: var(--oc-paper); position: relative; }
+  .toggle::after { content: ""; position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--oc-on-paper); }
+  .prep { font-size: 13px; color: var(--oc-text-muted); display: grid; gap: 6px; }
+  .bar { height: 3px; background: var(--oc-line); border-radius: 2px; overflow: hidden; } .bar i { display: block; height: 100%; width: 64%; background: var(--oc-paper); }
+  .prep a { color: var(--oc-text); text-underline-offset: 3px; }
+  .ticket-scr .leave { align-self: flex-end; margin: -8px 2px -4px; font-size: 14px; color: var(--oc-text-muted); min-height: 24px; }
+  .grow { flex: 1; }
+  .full { width: 100%; }
+  .hint { text-align: center; font-size: 13px; color: var(--oc-text-muted); }
+
+  /* theatre (landscape) */
+  .land { max-width: 720px; aspect-ratio: 19.5 / 9; margin: 0 auto; border-radius: 40px; padding: 10px; background: #1b2329; box-shadow: 0 30px 60px -24px #000, inset 0 0 0 1px #2e3a42; }
+  .land .scr { position: relative; height: 100%; border-radius: 30px; overflow: hidden; background: var(--oc-ink-sunk); container-type: size; }
+  .land .film { position: absolute; inset: 0; margin: auto; width: 100%; aspect-ratio: 2.4; background: url(assets/tos-frame-jerk.jpg) center / cover; top: 0; bottom: 0; height: auto; }
+  .land .sub { position: absolute; left: 50%; translate: -50% 0; bottom: 14.5cqh; text-align: center; max-width: 34ch; font: 600 clamp(11px, 4.6cqh, 21px)/1.3 var(--oc-font-body); }
+  .land .sub span { background: var(--oc-sub-bg); padding: 0 .2em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .bubble { position: absolute; width: 22cqh; aspect-ratio: 1; border-radius: 50%; border: 3px solid var(--oc-her); box-shadow: var(--oc-shadow-face);
+    background: radial-gradient(circle at 50% 38%, #c98d6a 0 22%, #0000 23%), radial-gradient(ellipse 60% 40% at 50% 92%, #7b3346 0 98%, #0000), #2b2433;
+    top: 3cqh; right: 3cqh; display: grid; place-items: end center; }
+  .mirror { position: absolute; width: 12cqh; aspect-ratio: 1; border-radius: 50%; border: 3px solid var(--oc-you); box-shadow: var(--oc-shadow-face);
+    background: radial-gradient(circle at 50% 38%, #d9a77f 0 22%, #0000 23%), radial-gradient(ellipse 60% 40% at 50% 92%, #31424d 0 98%, #0000), #3a2c1f; top: 4cqh; left: 3cqh; }
+  .t0 { position: absolute; right: 3cqh; bottom: 18cqh; display: grid; gap: 1.6cqh; justify-items: center; opacity: .4; }
+  .t0 .whisper { width: 13cqh; aspect-ratio: 1; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--oc-text); display: grid; place-items: center; font: 600 2.4cqh/1 var(--oc-font-body); }
+  .t0 .pip { padding: .8cqh 1.6cqh; border-radius: var(--oc-radius-ticket); background: var(--oc-ink-raised); font-size: 3.4cqh; }
+  .pbar { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.6cqh 3cqh 2.2cqh; background: #070b0ed9; display: grid; grid-template-columns: auto auto 1fr auto auto auto; gap: 2.4cqh; align-items: center; font: 500 3.2cqh/1 var(--oc-font-body); font-variant-numeric: tabular-nums; }
+  .pbar .tb { height: 4px; border-radius: 2px; background: var(--oc-line); position: relative; } .pbar .tb i { position: absolute; inset: 0 70% 0 0; background: var(--oc-paper); border-radius: 2px; }
+  .pbar .tb i::after { content: ""; position: absolute; right: -6px; top: -5px; width: 14px; height: 14px; border-radius: 50%; background: var(--oc-paper); }
+  .pbar .ic { min-width: 6.2cqh; height: 6.2cqh; display: grid; place-items: center; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--oc-text-muted); font: 700 2.4cqh/1 var(--oc-font-body); padding: 0 1cqh; }
+  .pbar .play { width: 0; height: 0; border-left: 2.6cqh solid var(--oc-text); border-top: 1.6cqh solid transparent; border-bottom: 1.6cqh solid transparent; }
+  .land .strip { position: absolute; top: 0; left: 50%; translate: -50% 0; width: max-content; max-width: 70%; font-size: 3.2cqh; padding: 1.4cqh 3cqh; }
+
+  /* home */
+  .home-scr { padding: 58px 18px 20px; gap: 16px; }
+  .home-scr h3 { font: 400 34px/1 var(--oc-font-display); color: var(--oc-paper); }
+  .presence { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--oc-text-muted); }
+  .presence i { width: 8px; height: 8px; border-radius: 50%; background: var(--oc-her); }
+  .presence b { color: var(--oc-text); font-weight: 600; }
+  .wall { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; padding-top: 6px; }
+  .stub { background: var(--oc-paper); color: var(--oc-on-paper); border-radius: var(--oc-radius-ticket); padding: 10px 10px 9px; rotate: var(--r); box-shadow: var(--oc-shadow-ticket); display: grid; gap: 4px; }
+  .stub b { font: 400 15px/1.05 var(--oc-font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stub small { font-size: 11px; opacity: .72; }
+  .stub .encore { justify-self: start; font: 700 9.5px/1 var(--oc-font-body); letter-spacing: .1em; text-transform: uppercase; color: #a3354f; box-shadow: inset 0 0 0 1px currentColor; padding: 3px 5px; border-radius: 3px; }
+  .stub.empty { background: transparent; box-shadow: inset 0 0 0 1.5px var(--oc-text-muted); border: 0; color: var(--oc-text-muted); place-items: center; min-height: 64px; outline: 1.5px dashed #9aa6ac55; outline-offset: -6px; }
+  .stats { font-size: 13px; color: var(--oc-text-muted); }
+
+  /* dare intermission */
+  .phone .scr.dare-scr { background: var(--oc-velvet); padding: 54px 18px 22px; gap: 16px; }
+  .dare-scr .label { font: 600 12px/1 var(--oc-font-body); letter-spacing: .12em; text-transform: uppercase; color: #f2e3c4b8; }
+  .faces2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .faces2 i { aspect-ratio: 3 / 4; border-radius: 18px; box-shadow: var(--oc-shadow-face); }
+  .faces2 .y { border: 3px solid var(--oc-you); background: radial-gradient(circle at 50% 38%, #d9a77f 0 20%, #0000 21%), radial-gradient(ellipse 60% 34% at 50% 96%, #31424d 0 98%, #0000), #3a2c1f; }
+  .faces2 .h { border: 3px solid var(--oc-her); background: radial-gradient(circle at 50% 38%, #c98d6a 0 20%, #0000 21%), radial-gradient(ellipse 60% 34% at 50% 96%, #7b3346 0 98%, #0000), #2b2433; }
+  .dare-card { background: var(--oc-velvet-deep); border-radius: var(--oc-radius-control); padding: 16px; font: 700 19px/1.3 var(--oc-font-body); }
+  .dare-card small { display: block; margin-top: 8px; font: 400 13px/1.4 var(--oc-font-body); color: #e9e4dcb8; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .dare-scr .btn-quiet { box-shadow: inset 0 0 0 1px #e9e4dcb8; }
+
+  /* closed */
+  .closed-scr { padding: 64px 22px 24px; gap: 18px; }
+  .closed-scr h3 { font: 400 30px/1.05 var(--oc-font-display); color: var(--oc-paper); }
+  .steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; counter-reset: s; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 28px 1fr; gap: 10px; font-size: 15px; }
+  .steps li::before { content: counter(s); width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--oc-ink-raised); font: 700 13px/1 var(--oc-font-body); }
+
+  /* sheet */
+  .sheet { max-width: 420px; background: var(--oc-ink-raised); border-radius: var(--oc-radius-sheet) var(--oc-radius-sheet) 0 0; box-shadow: var(--oc-shadow-sheet); padding: 10px 18px 18px; }
+  .sheet .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--oc-text-muted); margin: 0 auto 14px; opacity: .6; }
+  .sheet h4 { margin: 0 0 8px; font: 700 16px/1.3 var(--oc-font-body); }
+  .opt { display: flex; justify-content: space-between; align-items: center; min-height: 48px; border-top: 1px solid var(--oc-line); font-size: 15px; }
+  .opt .tick { width: 18px; height: 10px; border-left: 2.5px solid var(--oc-paper); border-bottom: 2.5px solid var(--oc-paper); rotate: -45deg; translate: 0 -3px; }
+  .opt small { color: var(--oc-text-muted); }
+
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--oc-space-6); align-items: start; }
+  .decisions { display: grid; gap: var(--oc-space-3); max-width: 760px; }
+  .decisions div { display: grid; grid-template-columns: 180px 1fr; gap: var(--oc-space-4); padding-top: var(--oc-space-3); border-top: 1px solid var(--oc-line); }
+  .decisions b { font-weight: 600; }
+  footer { padding: var(--oc-space-6) 0 var(--oc-space-7); color: var(--oc-text-muted); font-size: var(--oc-size-small); border-top: 1px solid var(--oc-line); }
+
+  @media (max-width: 760px) {
+    .type-grid, .split { grid-template-columns: 1fr; }
+    .decisions div { grid-template-columns: 1fr; gap: 4px; }
+    .marquee .inner { padding: 0 18vw; }
+  }
+</style>
+</head>
+<body>
+
+<header class="marquee">
+  <div class="inner">
+    <h1>Our Cinema,<br>for <span class="you">two</span> <span class="her">seats</span></h1>
+    <p>A proposed design system for the real app. Ink walls, a velvet curtain, a tungsten projector beam that is Anas, a rose light that is Jinane, and everything that matters printed on ticket stock.</p>
+    <div class="row">
+      <button class="btn btn-paper">Let's watch</button>
+      <span class="status">Proposed <b>3 Dec 2026</b> · waiting for Anas's yes</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section>
+    <h2 class="sec-title">Five screens, built with the system</h2>
+    <p class="sec-lede">Real content from the plan: the ticket order with "Take your seat", the Theatre with its three tiers over a bright frame, the wall of stubs, the dare intermission and the cinema-closed page.</p>
+    <div class="screens">
+      <div>
+        <div class="phone"><div class="scr ticket-scr">
+          <div class="notch"></div>
+          <span class="leave">Leave</span>
+          <div class="ticket">
+            <span class="house">Our Cinema · Screen 1</span>
+            <span class="film">Tears of Steel</span>
+            <div class="meta"><span>Thu 3 Dec · 21:30</span><span>12 min</span></div>
+            <div class="perf"></div>
+            <div class="seats"><span class="seat-you">Anas · Seat A1</span><span class="seat-her">Jinane · Seat A2</span></div>
+          </div>
+          <div class="consent"><span>Keep my face at tonight's reactions?<small>Jinane said yes</small></span><i class="toggle" aria-label="on"></i></div>
+          <div class="prep">Preparing the film · about 4 min<div class="bar"><i></i></div><a href="#">Pick another film</a></div>
+          <div class="grow"></div>
+          <p class="hint">Turn your phone sideways for the curtain</p>
+          <button class="btn btn-paper full">Take your seat</button>
+        </div></div>
+        <p class="cap"><b>Ticket</b> · one paper button, the partner's answer beside yours</p>
+      </div>
+
+      <div>
+        <div class="phone"><div class="scr home-scr">
+          <div class="notch"></div>
+          <h3>Our Cinema</h3>
+          <div class="presence"><i></i><b>Jinane</b> is in the app</div>
+          <button class="btn btn-paper full">Let's watch</button>
+          <div class="wall">
+            <div class="stub" style="--r:-4deg"><b>Before Sunrise</b><small>28 Nov · her pick</small><span class="encore">Encore</span></div>
+            <div class="stub" style="--r:3deg"><b>Paterson</b><small>21 Nov · duel</small></div>
+            <div class="stub" style="--r:2deg"><b>Portrait of a Lady on Fire</b><small>14 Nov · match</small></div>
+            <div class="stub empty" style="--r:-2deg"><small>Your next ticket</small></div>
+          </div>
+          <p class="stats">3 nights together · 3 films</p>
+        </div></div>
+        <p class="cap"><b>Home</b> · presence, one action, then the wall</p>
+      </div>
+
+      <div>
+        <div class="phone"><div class="scr dare-scr">
+          <div class="notch"></div>
+          <span class="label">Intermission · dares are on tonight</span>
+          <div class="faces2"><i class="y" aria-label="Anas, camera on"></i><i class="h" aria-label="Jinane, camera on"></i></div>
+          <div class="dare-card">Sing the first line of our song, badly.<small>From Jinane's list · you marked it "I'd do this"</small></div>
+          <div class="grow"></div>
+          <div class="two"><button class="btn btn-quiet">Skip</button><button class="btn btn-quiet">Done</button></div>
+        </div></div>
+        <p class="cap"><b>Dare intermission</b> · velvet, faces large, Skip as dignified as Done</p>
+      </div>
+
+      <div>
+        <div class="phone"><div class="scr closed-scr">
+          <div class="notch"></div>
+          <h3>The cinema is closed</h3>
+          <ol class="steps">
+            <li>Open the Tailscale app and switch it on.</li>
+            <li>Still closed? Anas's laptop is asleep.</li>
+          </ol>
+          <div class="grow"></div>
+          <button class="btn btn-paper full">Text Anas</button>
+          <p class="hint">Checking again in 10 s</p>
+        </div></div>
+        <p class="cap"><b>Cinema closed</b> · plain steps, one action (her version)</p>
+      </div>
+    </div>
+
+    <div style="margin-top: var(--oc-space-7)">
+      <div class="land"><div class="scr">
+        <div class="film" role="img" aria-label="Frame from Tears of Steel"></div>
+        <div class="strip you"><span><b class="you-t">Anas</b> jumped to 0:00:23</span></div>
+        <div class="mirror" aria-label="You, camera on"></div>
+        <div class="bubble" aria-label="Jinane, camera on"></div>
+        <div class="t0"><span class="pip">♥ 😂 😭</span><span class="whisper">Hold</span></div>
+        <p class="sub"><span>You're a jerk, Thom.</span></p>
+        <div class="pbar"><i class="play" aria-label="Pause"></i><span>0:23</span><span class="tb"><i></i></span><span>−11:51</span><span class="ic">CC</span><span class="ic">800p</span></div>
+      </div></div>
+      <p class="cap"><b>Theatre, sideways</b> · Tier 0 (her bubble, your mirror, faint whisper and reactions) with Tier 1 showing (player bar). Subtitles sit on the picture over a line background: 7.3:1 even on this bright frame.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="sec-title">Type</h2>
+    <p class="sec-lede">Caprasimo, a soft 1970s marquee face, for names of things: the cinema, the film, the curtain. Familjen Grotesk for everything a person reads or taps. Both self-hosted under the SIL Open Font License.</p>
+    <div class="type-grid">
+      <div>
+        <div class="spec"><p class="meta">Marquee · Caprasimo 400 · clamp 2.5–4.5 rem</p><p class="t-marquee">Our Cinema</p></div>
+        <div class="spec"><p class="meta">Title · Caprasimo 400 · on tickets and stubs</p><p class="t-title">Portrait of a Lady on Fire</p></div>
+        <div class="spec"><p class="meta">Heading · Familjen Grotesk 700 · 22 px</p><p class="t-heading">Jinane stepped away, the film waits for her</p></div>
+      </div>
+      <div>
+        <div class="spec"><p class="meta">Body · Familjen Grotesk 400 · 17 px / 1.5</p><p class="t-body">The curtain opens when you are both in your seats. If one of you leaves, the other sees "Jinane left the cinema" and can wait or leave too.</p></div>
+        <div class="spec"><p class="meta">Label · Familjen Grotesk 600 · 13 px · 0.04 em</p><p class="t-label">MY FACE ON · 720P · DATA SAVER</p></div>
+        <div class="spec"><p class="meta">Timecode · Familjen Grotesk 500 · tabular numbers</p><p class="t-time">1:02:13 · −0:47:09</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="sec-title">Colour means a person</h2>
+    <p class="sec-lede">Ink owns every surface. Tungsten is always Anas and rose is always Jinane: face rings, attribution, reactions. Ticket paper is the only call to action. Velvet is kept for the curtain, the intermission and "are you sure".</p>
+    <div class="palette">
+      <div class="sw"><i style="background:#0c1317; box-shadow: inset 0 0 0 1px #24323a"></i><div><b>Ink</b><span>#0c1317 · the room</span></div></div>
+      <div class="sw"><i style="background:#121c22"></i><div><b>Ink raised</b><span>#121c22 · sheets, chips</span></div></div>
+      <div class="sw"><i style="background:#f3b45c"></i><div><b>You · tungsten</b><span>#f3b45c · Anas</span></div></div>
+      <div class="sw"><i style="background:#f28ea4"></i><div><b>Her · rose</b><span>#f28ea4 · Jinane</span></div></div>
+      <div class="sw"><i style="background:#f2e3c4"></i><div><b>Ticket stock</b><span>#f2e3c4 · primary action</span></div></div>
+      <div class="sw"><i style="background:#6b1d31"></i><div><b>Velvet</b><span>#6b1d31 · curtain only</span></div></div>
+      <div class="sw"><i style="background:#e9e4dc"></i><div><b>Text</b><span>#e9e4dc · 14.8:1</span></div></div>
+      <div class="sw"><i style="background:#9aa6ac"></i><div><b>Muted</b><span>#9aa6ac · 7.5:1</span></div></div>
+      <div class="sw"><i style="background:#8ccfa6"></i><div><b>OK</b><span>#8ccfa6</span></div></div>
+      <div class="sw"><i style="background:#e6cf6e"></i><div><b>Warning · sodium</b><span>#e6cf6e</span></div></div>
+      <div class="sw"><i style="background:#ff8a73"></i><div><b>Error</b><span>#ff8a73 · 8.2:1</span></div></div>
+      <div class="sw"><i style="background:#8fb8c9"></i><div><b>Info</b><span>#8fb8c9</span></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="sec-title">Parts</h2>
+    <p class="sec-lede">The generic parts get a cinema form: the toast is a marquee strip, the sheet is a projection-booth panel, the chip is a ticket punch. Problem states lead with plain words.</p>
+    <div class="split">
+      <div style="display:grid; gap: var(--oc-space-5)">
+        <div class="row"><button class="btn btn-paper">Book the next one ♥</button><button class="btn btn-quiet">Not tonight</button></div>
+        <div class="row"><button class="btn btn-velvet">Clear tonight's memories</button><button class="btn btn-paper" disabled>Take your seat</button></div>
+        <div class="row"><span class="chip"><i class="dot"></i>My face on</span><span class="chip">720p · data saver</span><span class="chip">Not kept</span></div>
+        <div class="strips">
+          <div class="strip"><span><b>The film is catching up</b> · hold on a second</span></div>
+          <div class="strip her"><span><b class="her-t">Jinane</b> is changing her picture quality · one moment</span></div>
+          <div class="strip"><span><b>This film couldn't be prepared</b> · the reel won't thread</span></div>
+        </div>
+      </div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <h4>Subtitles</h4>
+        <div class="opt"><span>English</span><span class="tick"></span></div>
+        <div class="opt"><span>Français</span></div>
+        <div class="opt"><span>Español</span></div>
+        <div class="opt"><span>Off</span></div>
+        <div class="opt"><span>Size</span><small>S · <b style="color:var(--oc-text)">M</b> · L</small></div>
+        <div class="opt"><span>Offset</span><small>0.0 s · this phone only</small></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="sec-title">Choices made while you were away</h2>
+    <p class="sec-lede">You said "continue automatically", so these are my picks. Anything you change, I change in DESIGN.md before it merges.</p>
+    <div class="decisions">
+      <div><b>Identity</b><span>Kept your approved sketch: tungsten and rose on ink, Caprasimo and Familjen Grotesk. Fonts are now self-hosted (no Google request when the app opens).</span></div>
+      <div><b>Risk 1</b><span>Colour means a person, never a state. Your tungsten, her rose, everywhere an app would put its brand colour.</span></div>
+      <div><b>Risk 2</b><span>The main button is printed on ticket stock (cream paper), not a coloured pill.</span></div>
+      <div><b>One big motion</b><span>Only the curtain gets a real animation (3.5 s, both phones together). Everything else is short and mechanical.</span></div>
+      <div><b>Warning colour</b><span>Moved to sodium yellow so tungsten stays yours.</span></div>
+      <div><b>Dark only</b><span>The app is used in a dark room; a light theme would flash.</span></div>
+      <div><b>To confirm</b><span>The "memorable thing": "the curtain only opens when we are both in our seats".</span></div>
+    </div>
+  </section>
+
+</main>
+<footer class="wrap">Film frames: "Tears of Steel" © Blender Foundation | mango.blender.org, CC BY 3.0. Faces are placeholders for the live camera. Source of truth: DESIGN.md and web/tokens.css on branch feature/design-system.</footer>
+</body>
+</html>

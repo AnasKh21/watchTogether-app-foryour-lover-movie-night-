@@ -1,0 +1,107 @@
+/* Our Cinema design tokens (DESIGN.md is the source of truth; keep both in step).
+   Dark only: the app is used in a dark room, lights off, phone at arm's length. */
+@import url("./fonts.css");
+
+:root {
+  color-scheme: dark;
+
+  /* ---- The room ---- */
+  --oc-ink: #0c1317;          /* the dark room: page ground */
+  --oc-ink-raised: #121c22;   /* panels that sit on the room (sheets, ticket backs) */
+  --oc-ink-sunk: #070b0e;     /* behind the film, letterbox bars */
+  --oc-line: #24323a;         /* decorative hairlines only (1.4:1): inputs use --oc-text-muted */
+  --oc-text: #e9e4dc;         /* body text on ink (14.8:1) */
+  --oc-text-muted: #9aa6ac;   /* secondary text on ink (7.5:1) */
+
+  /* ---- The two people (colour means a person, never a state) ---- */
+  --oc-you: #f3b45c;          /* Anas: warm tungsten projector light */
+  --oc-her: #f28ea4;          /* Jinane: rose */
+  --oc-you-soft: #f3b45c29;   /* 16% tint for attribution backgrounds */
+  --oc-her-soft: #f28ea429;
+
+  /* ---- Materials ---- */
+  --oc-paper: #f2e3c4;        /* ticket stock: primary actions, tickets, stubs */
+  --oc-on-paper: #1d1a14;     /* text on ticket stock (13.7:1) */
+  --oc-paper-press: #e2cfa8;  /* pressed ticket stock */
+  --oc-velvet: #6b1d31;       /* curtain, intermission, destructive confirm ground */
+  --oc-velvet-deep: #4a1222;
+
+  /* ---- States (plain words lead; these only tint) ---- */
+  --oc-ok: #8ccfa6;
+  --oc-warn: #e6cf6e;         /* sodium lamp, kept apart from tungsten by hue */
+  --oc-error: #ff8a73;
+  --oc-info: #8fb8c9;
+
+  /* ---- Scrim under subtitles and controls: keeps text ≥ 4.5:1 over bright frames ---- */
+  --oc-scrim: linear-gradient(to top, #070b0ed9 0%, #070b0e8c 45%, #070b0e00 100%);
+  --oc-sub-bg: #070b0ebf;     /* line background behind each subtitle line */
+
+  /* ---- Type ---- */
+  --oc-font-display: "Caprasimo", "Cooper Black", Georgia, serif;
+  --oc-font-body: "Familjen Grotesk", "Helvetica Neue", Arial, sans-serif;
+
+  --oc-size-marquee: clamp(2.5rem, 9vw, 4.5rem);  /* "Our Cinema", curtain title */
+  --oc-size-title: clamp(1.75rem, 6vw, 2.5rem);   /* film titles on tickets, screen titles */
+  --oc-size-heading: 1.375rem;
+  --oc-size-body: 1.0625rem;  /* 17px: iOS body */
+  --oc-size-small: 0.9375rem;
+  --oc-size-label: 0.8125rem; /* button and chip labels, never below 13px */
+  --oc-size-sub-s: 1.0625rem; /* subtitles S / M / L (landscape phone) */
+  --oc-size-sub-m: 1.3125rem;
+  --oc-size-sub-l: 1.625rem;
+
+  --oc-leading-tight: 1.1;
+  --oc-leading-body: 1.5;
+  --oc-tracking-label: 0.04em;
+
+  /* ---- Space (4 px base; comfortable density) ---- */
+  --oc-space-1: 4px;
+  --oc-space-2: 8px;
+  --oc-space-3: 12px;
+  --oc-space-4: 16px;
+  --oc-space-5: 24px;
+  --oc-space-6: 32px;
+  --oc-space-7: 48px;
+  --oc-space-8: 72px;
+  --oc-target: 44px;          /* minimum touch target */
+  --oc-gutter: max(16px, env(safe-area-inset-left));
+
+  /* ---- Shape ---- */
+  --oc-radius-ticket: 6px;    /* tickets, stubs, chips (punched, not pill) */
+  --oc-radius-control: 10px;  /* buttons, inputs, player bar */
+  --oc-radius-sheet: 22px;    /* top corners of the projection-booth sheet */
+  --oc-radius-face: 50%;      /* face bubbles only */
+  --oc-notch: 9px;            /* ticket side notches */
+
+  /* ---- Depth: offset + soft blur, never a glow ---- */
+  --oc-shadow-ticket: 0 10px 24px -8px #000000b3, 0 2px 4px #00000066;
+  --oc-shadow-sheet: 0 -12px 32px -12px #000000cc;
+  --oc-shadow-face: 0 6px 16px -4px #000000b3;
+
+  /* ---- Motion ---- */
+  --oc-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --oc-ease-move: cubic-bezier(0.65, 0, 0.35, 1);
+  --oc-dur-press: 120ms;
+  --oc-dur-control: 200ms;
+  --oc-dur-sheet: 320ms;
+  --oc-dur-rotate: 200ms;     /* Theatre re-layout on rotation (crossfade) */
+  --oc-dur-curtain: 3500ms;   /* the one authored moment; server openAt → curtainUntil */
+  --oc-dur-controls-hide: 3000ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --oc-dur-press: 0ms;
+    --oc-dur-control: 0ms;
+    --oc-dur-sheet: 0ms;
+    --oc-dur-rotate: 0ms;
+    /* the curtain keeps its 3.5 s timing as a crossfade (DESIGN.md, Motion) */
+  }
+}
+
+/* Browser surfaces carry the design too. */
+::selection { background: var(--oc-you); color: var(--oc-on-paper); }
+:focus-visible { outline: 2px solid var(--oc-paper); outline-offset: 3px; }
+html { background: var(--oc-ink); color: var(--oc-text); font-family: var(--oc-font-body); font-size: 100%; -webkit-text-size-adjust: 100%; }
+body { font-size: var(--oc-size-body); line-height: var(--oc-leading-body); caret-color: var(--oc-you); }
+.oc-tnum { font-variant-numeric: tabular-nums; }
