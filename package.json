@@ -10,7 +10,8 @@
     "tickets": "tsx server/tickets.ts",
     "e2e": "playwright test",
     "stop": "bash ops/stop.sh",
-    "restart": "bash ops/test-setup.sh --no-browser"
+    "restart": "bash ops/test-setup.sh --no-browser",
+    "spikelog": "tsx server/spikelog.ts"
   },
   "dependencies": {
     "hls.js": "^1.7.4",

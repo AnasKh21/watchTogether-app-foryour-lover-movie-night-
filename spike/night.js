@@ -190,6 +190,7 @@ function renderNominating(s) {
     b.type = "button";
     const m = s.result.matches.find((x) => x.filmId === id);
     b.textContent = `${filmName(id)}${m && m.cuddles.length ? " 💞" : ""}`;
+    b.dataset.filmId = id; // e2e: pick a prepared film when there are several matches
     b.setAttribute("aria-pressed", String(n.mine === id));
     b.onclick = () => send({ type: "night-nominate", filmId: id });
     li.append(b);
