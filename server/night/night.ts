@@ -52,6 +52,7 @@ import type {
   RoundReason,
   SwipeVote,
 } from "../../shared/night-protocol.js";
+import { emitMetric, type NightMetricsEvent, type OnMetricsEvent } from "../metrics/events.js";
 
 export const CALL_RENOTIFY_MS = 60_000;
 export const DECK_SIZE = 20;
@@ -98,9 +99,11 @@ export interface NightDeps {
   /** the film's prep state right now (polled on tick while on the ticket) */
   prepStatus: (filmId: string) => PrepStatus | null;
   notify: (personId: string, n: Notification) => unknown;
-  /** hand the film to the room */
-  startScreening: (filmId: string) => void;
+  /** hand the film to the room, with this night's id (the room keeps a copy for its metrics) */
+  startScreening: (filmId: string, nightId: string | null) => void;
   newId?: () => string;
+  /** metrics log (server/metrics): best-effort, never throws into the night */
+  onEvent?: OnMetricsEvent;
 }
 
 interface Draw {
@@ -171,6 +174,8 @@ export function createNight(deps: NightDeps) {
   let practice: Practice | null = null;
   /** round seqs never repeat (rematches, new nights): a late answer can't land in a new round */
   let roundSeq = 0;
+
+  const metric = (e: NightMetricsEvent) => emitMetric(deps.onEvent, { at: now(), nightId, ...e });
 
   // ---------- people ----------
   const ids = () => deps.people().map((p) => p.id);
@@ -565,6 +570,7 @@ export function createNight(deps: NightDeps) {
     state = "ticket";
     const status = deps.prepStatus(c.filmId);
     ticket = { filmId: c.filmId, prepState: status?.prepState ?? "unknown", progress: status?.progress ?? null, error: null };
+    metric({ event: "ticket", filmId: c.filmId, how: c.how });
     const forNight = nightId;
     const fresh = () => nightId === forNight && ticket?.filmId === c.filmId && state === "ticket";
     Promise.resolve()
@@ -602,6 +608,7 @@ export function createNight(deps: NightDeps) {
     if (state !== "ticket" || ticket?.prepState !== "ready" || !bothPresent()) return;
     state = "curtain";
     curtainUntil = now() + CURTAIN_MS;
+    metric({ event: "curtain-open", filmId: ticket.filmId, openAtMs: now(), curtainUntilMs: curtainUntil });
   }
 
   // ---------- messages, presence, time ----------
@@ -709,7 +716,7 @@ export function createNight(deps: NightDeps) {
       state = "screening";
       const filmId = ticket!.filmId;
       publish();
-      deps.startScreening(filmId);
+      deps.startScreening(filmId, nightId);
     }
   }
 

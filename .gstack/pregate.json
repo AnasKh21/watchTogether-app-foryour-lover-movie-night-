@@ -68,6 +68,25 @@
     ],
     "package.json": [
       "test/ops/spikelog.test.ts"
+    ],
+    "server/metrics/writer.ts": [
+      "test/metrics/writer.test.ts",
+      "test/metrics/room-events.test.ts"
+    ],
+    "server/metrics/events.ts": [
+      "test/metrics/writer.test.ts",
+      "test/metrics/room-events.test.ts",
+      "test/metrics/night-events.test.ts"
+    ],
+    "server/room/room.ts": [
+      "test/room/room.test.ts",
+      "test/room/beat.test.ts",
+      "test/metrics/room-events.test.ts"
+    ],
+    "server/night/night.ts": [
+      "test/night/night.test.ts",
+      "test/metrics/night-events.test.ts",
+      "e2e/night.spec.ts"
     ]
   }
 }

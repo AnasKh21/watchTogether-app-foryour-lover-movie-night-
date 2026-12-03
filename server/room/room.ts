@@ -13,6 +13,7 @@
 
 import type { Anchor, ClientMessage, MicState, PersonView, RoomSnapshot, RoomState, SavedSession, ServerMessage } from "../../shared/protocol.js";
 import { canLeaveHold, createDriftState, decideDrift, shouldEnterHold, type DriftState } from "./rules.js";
+import { emitMetric, roundS, type OnMetricsEvent, type PrepareCause, type RoomMetricsEvent } from "../metrics/events.js";
 
 export const ACK_MIN_BUFFER_S = 3;
 export const PLAY_LEAD_MS = 800;
@@ -33,6 +34,8 @@ export interface RoomDeps {
   newId?: () => string;
   /** a session saved before a server restart: start paused at that spot */
   restore?: SavedSession | null;
+  /** metrics log (server/metrics): best-effort, never throws into the room */
+  onEvent?: OnMetricsEvent;
 }
 
 interface Member {
@@ -63,6 +66,11 @@ export function createRoom(deps: RoomDeps) {
   let prepareId: string | null = null;
   let preparingSince = 0;
   let acks = new Set<string>();
+  let prepareCause: PrepareCause = "start";
+  /** the night this screening belongs to (a copy of the night machine's); null for the /lab/ bench */
+  let nightId: string | null = null;
+
+  const metric = (e: RoomMetricsEvent) => emitMetric(deps.onEvent, { at: now(), nightId, ...e });
 
   if (deps.restore) {
     filmId = deps.restore.filmId;
@@ -130,7 +138,8 @@ export function createRoom(deps: RoomDeps) {
     anchor = { positionS: positionAt(now()), atServerTime: now(), playing: false };
   }
 
-  function prepare(positionS: number) {
+  function prepare(positionS: number, cause: PrepareCause) {
+    prepareCause = cause;
     prepareId = newId();
     acks = new Set();
     preparingSince = now();
@@ -141,7 +150,7 @@ export function createRoom(deps: RoomDeps) {
     publish();
   }
 
-  function play(positionS: number) {
+  function play(positionS: number, after: PrepareCause | "hold") {
     const at = now() + PLAY_LEAD_MS;
     anchor = { positionS, atServerTime: at, playing: true };
     state = "playing";
@@ -154,6 +163,7 @@ export function createRoom(deps: RoomDeps) {
     }
     broadcast({ type: "play", positionS, atServerTime: at });
     publish();
+    metric({ event: "playing-both", positionS: roundS(positionS), playAtMs: at, after });
   }
 
   function enterPause(by: string, reason: string) {
@@ -170,7 +180,7 @@ export function createRoom(deps: RoomDeps) {
 
   function tryPlayFromAcks() {
     const here = present();
-    if (here.length > 0 && here.every((p) => acks.has(p.id))) play(anchor.positionS);
+    if (here.length > 0 && here.every((p) => acks.has(p.id))) play(anchor.positionS, prepareCause);
   }
 
   function seen(id: string) {
@@ -182,15 +192,24 @@ export function createRoom(deps: RoomDeps) {
     }
   }
 
+  /** A film starts for both: from the night (with its id) or from a bench (no night). */
+  function startFilm(by: string | null, film: string, positionS: number, night: string | null) {
+    nightId = night;
+    filmId = film;
+    pause = null;
+    metric({ event: "play-requested", by, cause: "start", filmId: film, positionS: roundS(positionS) });
+    prepare(positionS, "start");
+  }
+
   function handle(id: string, msg: ClientMessage): void {
     const m = member(id);
+    const wasAway = m.away;
     seen(id);
 
     switch (msg.type) {
       case "start":
-        filmId = msg.filmId;
-        pause = null;
-        prepare(msg.positionS ?? 0);
+        // A start sent by a page (the /lab/ bench) belongs to no night.
+        startFilm(id, msg.filmId, msg.positionS ?? 0, null);
         return;
 
       case "ack":
@@ -202,7 +221,7 @@ export function createRoom(deps: RoomDeps) {
 
       case "missed":
         if (msg.prepareId !== prepareId || state !== "playing") return;
-        prepare(positionAt(now()));
+        prepare(positionAt(now()), "missed");
         return;
 
       case "report": {
@@ -211,8 +230,9 @@ export function createRoom(deps: RoomDeps) {
 
         if (state === "playing" && now() >= anchor.atServerTime) {
           const expected = positionAt(now());
+          const driftMs = (msg.positionS - expected) * 1000;
           const d = decideDrift(m.drift, {
-            driftMs: (msg.positionS - expected) * 1000,
+            driftMs,
             nowMs: now(),
             expectedPositionS: expected,
             seekLatencyMs: m.seekLatencyMs,
@@ -221,18 +241,20 @@ export function createRoom(deps: RoomDeps) {
             m.lastSelfSeekAt = now();
             send(id, { type: "seek", toPositionS: d.toPositionS });
           }
+          metric({ event: "drift", personId: id, ms: Math.round(driftMs), corrected: d.action === "seek" });
           if (shouldEnterHold({ bufferedAheadS: msg.bufferedAheadS, nowMs: now(), lastSelfSeekAtMs: m.lastSelfSeekAt })) {
             freeze();
             state = "hold";
             hold = { reason: "buffer" };
             publish();
+            metric({ event: "hold", reason: "buffer", personId: id, positionS: roundS(anchor.positionS) });
           }
           return;
         }
 
         if (state === "hold" && hold?.reason === "buffer") {
           const buffers = present().map((p) => member(p.id).bufferedAheadS ?? 0);
-          if (canLeaveHold(buffers)) play(anchor.positionS);
+          if (canLeaveHold(buffers)) play(anchor.positionS, "hold");
         }
         return;
       }
@@ -246,22 +268,31 @@ export function createRoom(deps: RoomDeps) {
         m.ready = true;
         publish();
         // Resume needs BOTH: everyone here (not away, not left) and ready.
-        if (everyoneHere() && deps.people().every((p) => member(p.id).ready)) prepare(anchor.positionS);
+        if (everyoneHere() && deps.people().every((p) => member(p.id).ready)) {
+          metric({ event: "play-requested", by: id, cause: "resume", filmId, positionS: roundS(anchor.positionS) });
+          prepare(anchor.positionS, "resume");
+        }
         return;
 
       case "hidden":
         // The page was hidden (app switch, locked screen): pause now, no waiting.
         m.away = true;
         m.ready = false;
+        if (!wasAway) metric({ event: "away", personId: id, via: "hidden" });
         if (state === "playing" || state === "hold" || state === "preparing") enterPause(id, "away");
         else publish();
         return;
 
-      case "resync":
+      case "resync": {
         // Put both screens back at the same second (re-prepare), like a missed start.
-        if (state === "playing" || state === "hold" || state === "preparing") prepare(positionAt(now()));
+        // Today only the menu's Resync sends it; a quality switch will send reason "quality".
+        const applied = state === "playing" || state === "hold" || state === "preparing";
+        const positionS = positionAt(now());
+        metric({ event: "resync", reason: "manual", by: id, positionS: roundS(positionS), applied });
+        if (applied) prepare(positionS, "resync");
         else publish();
         return;
+      }
 
       case "leave":
         m.left = true;
@@ -304,6 +335,7 @@ export function createRoom(deps: RoomDeps) {
       state = "hold";
       hold = { reason: "ack-timeout" };
       publish();
+      metric({ event: "hold", reason: "ack-timeout", personId: null, positionS: roundS(anchor.positionS) });
     }
 
     for (const p of deps.people()) {
@@ -311,6 +343,7 @@ export function createRoom(deps: RoomDeps) {
       if (!m?.everConnected || m.away) continue;
       if (t - m.lastSeenAt > AWAY_AFTER_MS) {
         m.away = true;
+        metric({ event: "away", personId: p.id, via: "silence" });
         if (state === "playing" || state === "hold" || state === "preparing") enterPause(p.id, "away");
         else publish();
       }
@@ -328,6 +361,7 @@ export function createRoom(deps: RoomDeps) {
   return {
     connect(id: string) {
       const m = member(id);
+      if (m.everConnected && !m.connected) metric({ event: "reconnect", personId: id });
       m.connected = true;
       m.everConnected = true;
       seen(id);
@@ -341,6 +375,10 @@ export function createRoom(deps: RoomDeps) {
     handle,
     tick,
     snapshot,
+    /** The night machine hands its film over: the screening belongs to that night. */
+    startScreening(film: string, night: string | null, positionS = 0) {
+      startFilm(null, film, positionS, night);
+    },
     /** For a server restart: the film and its current position, or null if idle/ended. */
     exportSession(): SavedSession | null {
       if (!filmId || state === "idle" || state === "ended") return null;
