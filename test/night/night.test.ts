@@ -20,6 +20,8 @@ import {
   TUG_MAX_TAPS_PER_S,
   TUG_SLACK_TAPS,
   createNight,
+  type MindDuelResult,
+  type MindDuelStart,
   type Night,
   type Notification,
   type PrepStatus,
@@ -38,6 +40,10 @@ let prep: Map<string, PrepStatus>;
 let randoms: number[];
 let people: { id: string; name: string }[];
 let night: Night;
+let mindStarts: MindDuelStart[];
+let mindCancels: string[];
+/** someone has the games page open */
+let gamesHere: boolean;
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const film = (n: number, prepState: NightFilm["prepState"] = "none"): NightFilm => ({
@@ -99,15 +105,30 @@ async function toNominating() {
   expect(state()).toBe("nominating");
 }
 
-/** A duel with ME's nominee [0] and HER's nominee [1]; the first game is forced. */
-async function toDuel(game: "quickdraw" | "tug" = "quickdraw") {
+/** The film night's duel: ME nominated deck[0], HER deck[1]; a mind game decides. */
+async function toDuel() {
   await toNominating();
   const [a, b] = deckIds() as [string, string];
-  randoms = [game === "quickdraw" ? 0.1 : 0.9, 0.5];
   nominate(ME, a);
   nominate(HER, b);
   expect(state()).toBe("duel");
-  return { mine: a, hers: b };
+  return { mine: a, hers: b, duelId: mindStarts.at(-1)!.id };
+}
+
+/** The games session's verdict on the current mind duel. */
+const mindWin = (winner: string, extra: Partial<MindDuelResult> = {}) => {
+  const d = mindStarts.at(-1)!;
+  night.mindFinished({ duel: d.id, game: d.game, winner, forfeit: false, ...extra });
+};
+
+/** A practice duel (the reflex games) from idle, both here; the first game is forced. */
+function toReflexDuel(game: "quickdraw" | "tug" = "quickdraw") {
+  join(ME);
+  join(HER);
+  randoms = [game === "quickdraw" ? 0.1 : 0.9, 0.5];
+  practice(ME);
+  expect(state()).toBe("duel");
+  expect(snap(ME).practice).toBe(true);
 }
 
 /** Play a quickdraw round to the flash and give ME (or HER) the win. */
@@ -129,6 +150,9 @@ beforeEach(() => {
   catalogue = Array.from({ length: 25 }, (_, i) => film(i + 1, i < 5 ? "ready" : "none"));
   prep = new Map();
   randoms = [];
+  mindStarts = [];
+  mindCancels = [];
+  gamesHere = false;
   people = [
     { id: ME, name: "Anas" },
     { id: HER, name: "Lina" },
@@ -149,6 +173,11 @@ beforeEach(() => {
     notify: (to, notification) => notified.push({ to, n: notification }),
     startScreening: (filmId) => screened.push(filmId),
     newId: () => `n${++n}`,
+    mindDuel: {
+      start: (d) => mindStarts.push(d),
+      cancel: (id) => mindCancels.push(id),
+      anyoneHere: () => gamesHere,
+    },
   });
 });
 
@@ -495,6 +524,7 @@ describe("the result", () => {
   it("no match, different nominees: a duel", async () => {
     await toDuel();
     expect(snap(ME).duel!.wins).toEqual({ [ME]: 0, [HER]: 0 });
+    expect(snap(ME).duel!.mind).toMatchObject({ winner: null });
   });
 
   it("keeps the other's nominee secret until both have nominated", async () => {
@@ -512,9 +542,163 @@ describe("the result", () => {
   });
 });
 
-describe("duel: Cinema Quickdraw", () => {
+describe("the film night's duel: a mind game picks the film", () => {
+  it("different nominees start a mind game on the games page, with both films at stake", async () => {
+    const { mine, hers, duelId } = await toDuel();
+    const s = lastSnap(HER);
+    expect(s).toMatchObject({ state: "duel", practice: false, choice: null, ticket: null });
+    expect(s.duel).toMatchObject({ nominees: { [ME]: mine, [HER]: hers }, mind: { game: "codebreaker", winner: null, forfeit: false }, round: null, paused: null });
+    expect(mindStarts).toEqual([
+      {
+        id: duelId,
+        game: "codebreaker",
+        opener: ME,
+        films: {
+          [ME]: { id: mine, name: expect.stringMatching(/^Film \d+$/), year: expect.any(Number), posterUrl: expect.any(String) },
+          [HER]: { id: hers, name: expect.stringMatching(/^Film \d+$/), year: expect.any(Number), posterUrl: expect.any(String) },
+        },
+      },
+    ]);
+    expect(mindStarts[0]!.films[ME]!.name).toBe(s.deck!.find((f) => f.id === mine)!.name);
+    // no reflex rounds on the night page any more
+    advance(30_000);
+    expect(snap(ME).duel!.round).toBeNull();
+    expect(state()).toBe("duel");
+  });
+
+  it("the game rotates across nights: Codebreaker → Twenty-four → Last cloud → Codebreaker", async () => {
+    const games: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      await toDuel();
+      games.push(snap(ME).duel!.mind!.game);
+      leave(ME);
+    }
+    expect(games).toEqual(["codebreaker", "twentyfour", "lastcloud", "codebreaker"]);
+    expect(mindStarts.map((d) => d.game)).toEqual(games);
+    expect(new Set(mindStarts.map((d) => d.id)).size).toBe(4);
+  });
+
+  it("the test hook forces the next duel's game once; the rotation carries on", async () => {
+    night.testNextMindGame("lastcloud");
+    await toDuel();
+    expect(mindStarts.at(-1)!.game).toBe("lastcloud");
+    leave(ME);
+    await toDuel();
+    expect(mindStarts.at(-1)!.game).toBe("twentyfour"); // the rotation carried on
+  });
+
+  it("Last cloud's opener is picked at random", async () => {
+    await toNominating();
+    const [a, b] = deckIds() as [string, string];
+    nominate(ME, a);
+    randoms = [0.9];
+    nominate(HER, b);
+    expect(mindStarts.at(-1)!.opener).toBe(HER);
+  });
+
+  it("the winner's nominee is tonight's film: the same ticket, curtain and screening as before", async () => {
+    const { hers } = await toDuel();
+    mindWin(HER);
+    const s = lastSnap(ME);
+    expect(s.state).toBe("ticket");
+    expect(s.choice).toEqual({ filmId: hers, how: "duel", winner: HER, popcorn: ME });
+    expect(s.duel!.mind).toEqual({ game: "codebreaker", winner: HER, forfeit: false });
+    expect(s.ticket).toMatchObject({ filmId: hers, film: { id: hers } });
+    await flush();
+    expect(prepared).toEqual([hers]);
+    prep.set(hers, { prepState: "ready", progress: null });
+    advance(500);
+    expect(state()).toBe("curtain");
+    advance(CURTAIN_MS);
+    expect(state()).toBe("screening");
+    expect(screened).toEqual([hers]);
+  });
+
+  it("only the server's games session decides: phones can't, and the loser's moves change nothing", async () => {
+    await toDuel();
+    for (const who of [ME, HER]) {
+      night.handle(who, `c-${who}`, { type: "night-draw", seq: 1, reactionMs: 150 });
+      night.handle(who, `c-${who}`, { type: "night-taps", seq: 1, count: 20, final: true });
+      practice(who);
+      stopPractice(who);
+    }
+    advance(DUEL_FORFEIT_MS * 2);
+    expect(state()).toBe("duel");
+    expect(snap(ME).duel).toMatchObject({ wins: { [ME]: 0, [HER]: 0 }, mind: { winner: null }, history: [] });
+    expect(snap(ME).choice).toBeNull();
+  });
+
+  it("ignores a result for another duel, another game, a game for fun or a stranger", async () => {
+    const { duelId } = await toDuel();
+    night.mindFinished({ duel: "n0:duel9", game: "codebreaker", winner: ME, forfeit: false });
+    night.mindFinished({ duel: null, game: "codebreaker", winner: ME, forfeit: false });
+    night.mindFinished({ duel: duelId, game: "twentyfour", winner: ME, forfeit: false });
+    night.mindFinished({ duel: duelId, game: "codebreaker", winner: "guest", forfeit: false });
+    expect(state()).toBe("duel");
+    expect(snap(ME).choice).toBeNull();
+  });
+
+  it("a decided duel can't be replayed to change the film", async () => {
+    const { mine } = await toDuel();
+    mindWin(ME);
+    mindWin(HER); // a rematch's result, or the same report twice
+    expect(snap(HER).choice).toEqual({ filmId: mine, how: "duel", winner: ME, popcorn: HER });
+    expect(state()).toBe("ticket");
+    expect(snap(ME).duel!.mind!.winner).toBe(ME);
+  });
+
+  it("an old night's duel can't decide a new night", async () => {
+    const { duelId } = await toDuel();
+    leave(HER);
+    expect(mindCancels).toEqual([duelId]); // called off on the games page too
+    await toDuel();
+    night.mindFinished({ duel: duelId, game: "codebreaker", winner: ME, forfeit: false });
+    expect(state()).toBe("duel");
+  });
+
+  it("a forfeit (away from the game too long) gives the one who stayed their film", async () => {
+    const { hers } = await toDuel();
+    mindWin(HER, { forfeit: true });
+    expect(snap(ME)).toMatchObject({ state: "ticket", choice: { filmId: hers, winner: HER, popcorn: ME } });
+    expect(snap(ME).duel!.mind).toMatchObject({ winner: HER, forfeit: true });
+  });
+
+  it("the night page's own presence doesn't forfeit a mind duel (they are on the games page)", async () => {
+    await toDuel();
+    leavePage(HER);
+    leavePage(ME);
+    gamesHere = true;
+    advance(ABANDON_AFTER_MS + DUEL_FORFEIT_MS);
+    expect(state()).toBe("duel");
+    gamesHere = false;
+    advance(ABANDON_AFTER_MS - 1);
+    expect(state()).toBe("duel");
+    advance(1);
+    expect(state()).toBe("idle"); // abandoned: nobody on either page for 30 min
+    expect(mindCancels).toHaveLength(1);
+  });
+
+  it("a decided duel isn't called off when the night is left from the ticket", async () => {
+    await toDuel();
+    mindWin(ME);
+    leave(ME);
+    expect(state()).toBe("idle");
+    expect(mindCancels).toEqual([]);
+  });
+
+  it("a practice duel starts no mind game and ignores mind results", () => {
+    toReflexDuel();
+    night.mindFinished({ duel: null, game: "codebreaker", winner: ME, forfeit: false });
+    expect(mindStarts).toEqual([]);
+    expect(snap(ME)).toMatchObject({ state: "duel", practice: true, choice: null });
+    expect(snap(ME).duel!.mind).toBeNull();
+    expect(snap(ME).duel!.round).toMatchObject({ game: "quickdraw" });
+  });
+});
+
+describe("practice duel: Cinema Quickdraw", () => {
   it("schedules the flash 1.5-4.5 s after the round is shown", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     const r = round();
     expect(r).toMatchObject({ seq: 1, no: 1, game: "quickdraw", readyAt: now + ROUND_LEAD_MS, startsAt: null, endsAt: null });
     expect(r.flashAt).toBe(r.readyAt + 3000); // random 0.5 → the middle
@@ -523,7 +707,7 @@ describe("duel: Cinema Quickdraw", () => {
   });
 
   it("lower reaction wins, and the other's time stays hidden until both answer", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     now = round().flashAt! + 400;
     react(HER, 260);
     expect(round().answered).toEqual([HER]);
@@ -543,7 +727,7 @@ describe("duel: Cinema Quickdraw", () => {
   });
 
   it("a false start loses", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     now = round().flashAt! - 800;
     falseStart(ME);
     now += 1200;
@@ -552,7 +736,7 @@ describe("duel: Cinema Quickdraw", () => {
   });
 
   it("a double false start replays the round with the same game", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     now = round().flashAt! - 500;
     falseStart(ME);
     falseStart(HER);
@@ -563,7 +747,7 @@ describe("duel: Cinema Quickdraw", () => {
   });
 
   it("an exact tie replays the round", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     now = round().flashAt!;
     react(ME, 250);
     react(HER, 250);
@@ -572,7 +756,7 @@ describe("duel: Cinema Quickdraw", () => {
   });
 
   it("no answer within 5 s of the flash loses the round", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     const r = round();
     now = r.flashAt! + 200;
     react(ME, 200);
@@ -584,7 +768,7 @@ describe("duel: Cinema Quickdraw", () => {
   });
 
   it("nobody answering replays the round", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     now = round().deadline + 1;
     night.tick();
     expect(snap(ME).duel!.history[0]).toMatchObject({ winner: null, reason: "no-winner" });
@@ -592,14 +776,14 @@ describe("duel: Cinema Quickdraw", () => {
   });
 
   it("a false start against a no-show replays the round", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     falseStart(ME);
     advance(20_000);
     expect(snap(ME).duel!.history[0]).toMatchObject({ winner: null, reason: "no-winner" });
   });
 
   it("an impossibly fast reaction counts as a false start", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     now = round().flashAt! + 100;
     react(ME, MIN_REACTION_MS - 1);
     react(HER, 400);
@@ -607,7 +791,7 @@ describe("duel: Cinema Quickdraw", () => {
   });
 
   it("a reaction reported well before the flash counts as a false start", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     now = round().flashAt! - EARLY_REPORT_SLACK_MS - 1;
     react(ME, 180);
     now = round().flashAt! + 500;
@@ -616,7 +800,7 @@ describe("duel: Cinema Quickdraw", () => {
   });
 
   it("small clock differences before the flash are tolerated", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     now = round().flashAt! - EARLY_REPORT_SLACK_MS + 10;
     react(ME, 180);
     now = round().flashAt! + 500;
@@ -625,7 +809,7 @@ describe("duel: Cinema Quickdraw", () => {
   });
 
   it("ignores a second answer and answers for an old round", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     now = round().flashAt!;
     react(ME, 300);
     react(ME, 120);
@@ -638,37 +822,38 @@ describe("duel: Cinema Quickdraw", () => {
   });
 
   it("ignores taps meant for the tug", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     tap(ME, 3);
     expect(ropes(ME)).toEqual([]);
   });
 });
 
-describe("duel: best of 3", () => {
-  it("first to 2 wins: the winner's nominee, the loser makes the popcorn", async () => {
-    const { hers } = await toDuel("quickdraw");
+describe("practice duel: best of 3", () => {
+  it("first to 2 wins: the loser makes the popcorn, no film", () => {
+    toReflexDuel("quickdraw");
     winQuickdraw(HER);
     winQuickdraw(HER);
     const s = snap(ME);
-    expect(s.state).toBe("ticket");
-    expect(s.choice).toEqual({ filmId: hers, how: "duel", winner: HER, popcorn: ME });
+    expect(s.state).toBe("duel");
+    expect(s.choice).toBeNull();
+    expect(s.practiceResult).toMatchObject({ winner: HER, popcorn: ME });
     expect(s.duel!.wins).toEqual({ [ME]: 0, [HER]: 2 });
     expect(s.duel!.round).toBeNull();
     expect(s.duel!.history.map((h) => h.no)).toEqual([1, 2]);
   });
 
-  it("1-1 goes to a third round", async () => {
-    const { mine } = await toDuel("quickdraw");
+  it("1-1 goes to a third round", () => {
+    toReflexDuel("quickdraw");
     winQuickdraw(HER);
     winQuickdraw(ME);
-    expect(state()).toBe("duel");
+    expect(snap(HER).practiceResult).toBeNull();
     expect(round().no).toBe(3);
     winQuickdraw(ME);
-    expect(snap(HER).choice).toMatchObject({ filmId: mine, winner: ME, popcorn: HER });
+    expect(snap(HER).practiceResult).toMatchObject({ winner: ME, popcorn: HER });
   });
 
   it("replays don't count as rounds", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     now = round().flashAt!;
     react(ME, 250);
     react(HER, 250);
@@ -682,15 +867,15 @@ describe("duel: best of 3", () => {
   });
 
   it("each round's game is picked at random", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     winQuickdraw(ME, "tug");
     expect(round().game).toBe("tug");
   });
 });
 
-describe("duel: Heart Tug-of-War", () => {
+describe("practice duel: Heart Tug-of-War", () => {
   async function toTug() {
-    await toDuel("tug");
+    toReflexDuel("tug");
     const r = round();
     expect(r).toMatchObject({ game: "tug", flashAt: null });
     expect(r.startsAt).toBe(r.readyAt + TUG_COUNTDOWN_MS);
@@ -781,9 +966,9 @@ describe("duel: Heart Tug-of-War", () => {
   });
 });
 
-describe("duel: someone leaves mid-round", () => {
+describe("practice duel: someone leaves mid-round", () => {
   it("a quickdraw round waiting on them pauses and is replayed when they return", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     leavePage(HER);
     const d = snap(ME).duel!;
     expect(d.round).toBeNull();
@@ -796,19 +981,19 @@ describe("duel: someone leaves mid-round", () => {
     expect(lastSnap(HER).duel!.paused).toBeNull();
   });
 
-  it("they forfeit the duel after 2 minutes away", async () => {
-    const { mine } = await toDuel("quickdraw");
+  it("they forfeit the duel after 2 minutes away", () => {
+    toReflexDuel("quickdraw");
     leavePage(HER);
     advance(DUEL_FORFEIT_MS - 1);
-    expect(state()).toBe("duel");
+    expect(snap(ME).practiceResult).toBeNull();
     advance(1);
-    expect(state()).toBe("ticket");
-    expect(snap(ME).choice).toEqual({ filmId: mine, how: "duel", winner: ME, popcorn: HER });
+    expect(snap(ME).practiceResult).toMatchObject({ winner: ME, popcorn: HER });
     expect(snap(ME).duel!.history.at(-1)).toMatchObject({ winner: ME, reason: "forfeit" });
+    expect(snap(ME).choice).toBeNull();
   });
 
   it("both gone: no forfeit, the duel waits", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     leavePage(HER);
     leavePage(ME);
     advance(DUEL_FORFEIT_MS * 2);
@@ -816,7 +1001,7 @@ describe("duel: someone leaves mid-round", () => {
   });
 
   it("an answer already in keeps the round going", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     now = round().flashAt! + 300;
     react(HER, 280);
     leavePage(HER);
@@ -826,7 +1011,7 @@ describe("duel: someone leaves mid-round", () => {
   });
 
   it("leaving during the tug voids it; after the whistle it doesn't", async () => {
-    await toDuel("tug");
+    toReflexDuel("tug");
     now = round().startsAt! + 2000;
     leavePage(ME);
     expect(snap(HER).duel!.paused).not.toBeNull();
@@ -843,7 +1028,7 @@ describe("duel: someone leaves mid-round", () => {
   });
 
   it("leaving after the flash without answering voids the round", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     now = round().flashAt!;
     react(ME, 200);
     leavePage(HER);
@@ -852,7 +1037,7 @@ describe("duel: someone leaves mid-round", () => {
   });
 
   it("the next round starts paused when one is away", async () => {
-    await toDuel("quickdraw");
+    toReflexDuel("quickdraw");
     now = round().flashAt! + 300;
     react(HER, 280);
     leavePage(HER);
