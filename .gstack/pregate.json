@@ -2,7 +2,8 @@
   "$schema": "https://github.com/garrytan/gstack/blob/main/docs/pregate.md#pregate-v1",
   "dependencies": {
     "spike/index.html": [
-      "e2e/night.spec.ts"
+      "e2e/night.spec.ts",
+      "e2e/home.spec.ts"
     ],
     "spike/spike.js": [
       "e2e/night.spec.ts"
@@ -36,7 +37,9 @@
       "e2e/sync.spec.ts",
       "e2e/recovery.spec.ts",
       "e2e/call.spec.ts",
-      "e2e/night.spec.ts"
+      "e2e/night.spec.ts",
+      "e2e/home.spec.ts",
+      "e2e/games.spec.ts"
     ],
     "web/lib/clock.js": [
       "test/web/clock.test.ts",
@@ -68,7 +71,10 @@
       "e2e/sync.spec.ts",
       "e2e/recovery.spec.ts",
       "e2e/night.spec.ts",
-      "e2e/call.spec.ts"
+      "e2e/call.spec.ts",
+      "e2e/home.spec.ts",
+      "e2e/games.spec.ts",
+      "test/games/session.test.ts"
     ],
     "ops/run.sh": [
       "e2e/recovery.spec.ts"
@@ -81,7 +87,9 @@
       "e2e/sync.spec.ts",
       "e2e/recovery.spec.ts",
       "e2e/call.spec.ts",
-      "e2e/night.spec.ts"
+      "e2e/night.spec.ts",
+      "e2e/home.spec.ts",
+      "e2e/games.spec.ts"
     ],
     "ops/keep-awake.sh": [
       "test/ops/keep-awake.test.ts"
@@ -117,13 +125,140 @@
       "e2e/sync.spec.ts",
       "e2e/recovery.spec.ts",
       "e2e/call.spec.ts",
-      "e2e/night.spec.ts"
+      "e2e/night.spec.ts",
+      "e2e/home.spec.ts",
+      "e2e/games.spec.ts"
     ],
     "server/identity.ts": [
       "test/identity.test.ts"
     ],
     "ops/runbook.md": [
       "test/routes.test.ts"
+    ],
+    "server/games/rng.ts": [
+      "test/games/twentyfour.test.ts",
+      "test/games/lastcloud.test.ts",
+      "test/games/session.test.ts"
+    ],
+    "server/games/result.ts": [
+      "test/games/codebreaker.test.ts",
+      "test/games/twentyfour.test.ts",
+      "test/games/lastcloud.test.ts",
+      "test/games/session.test.ts"
+    ],
+    "server/games/codebreaker.ts": [
+      "test/games/codebreaker.test.ts",
+      "test/games/session.test.ts",
+      "e2e/games.spec.ts"
+    ],
+    "server/games/twentyfour.ts": [
+      "test/games/twentyfour.test.ts",
+      "test/games/session.test.ts",
+      "e2e/games.spec.ts"
+    ],
+    "server/games/lastcloud.ts": [
+      "test/games/lastcloud.test.ts",
+      "test/games/session.test.ts",
+      "e2e/games.spec.ts"
+    ],
+    "server/games/session.ts": [
+      "test/games/session.test.ts",
+      "e2e/games.spec.ts"
+    ],
+    "server/games/messages.ts": [
+      "test/games/session.test.ts",
+      "e2e/games.spec.ts"
+    ],
+    "shared/games-protocol.ts": [
+      "test/games/session.test.ts",
+      "e2e/games.spec.ts"
+    ],
+    "shared/protocol.ts": [
+      "test/games/session.test.ts",
+      "e2e/games.spec.ts",
+      "e2e/home.spec.ts"
+    ],
+    "server/room/messages.ts": [
+      "test/room/messages.test.ts",
+      "e2e/home.spec.ts"
+    ],
+    "server/http-util.ts": [
+      "e2e/home.spec.ts",
+      "e2e/games.spec.ts"
+    ],
+    "web/home.html": [
+      "e2e/home.spec.ts",
+      "e2e/night.spec.ts"
+    ],
+    "web/home.js": [
+      "e2e/home.spec.ts"
+    ],
+    "web/games.html": [
+      "e2e/games.spec.ts",
+      "e2e/home.spec.ts"
+    ],
+    "web/games.js": [
+      "e2e/games.spec.ts"
+    ],
+    "web/games.css": [
+      "e2e/games.spec.ts"
+    ],
+    "web/app.css": [
+      "e2e/home.spec.ts",
+      "e2e/games.spec.ts"
+    ],
+    "web/tokens.css": [
+      "e2e/home.spec.ts",
+      "e2e/games.spec.ts"
+    ],
+    "web/fonts.css": [
+      "e2e/home.spec.ts",
+      "e2e/games.spec.ts"
+    ],
+    "web/games/ui.js": [
+      "e2e/games.spec.ts"
+    ],
+    "web/games/fx.js": [
+      "e2e/games.spec.ts"
+    ],
+    "web/games/symbols.js": [
+      "e2e/games.spec.ts"
+    ],
+    "web/games/codebreaker.js": [
+      "e2e/games.spec.ts"
+    ],
+    "web/games/twentyfour.js": [
+      "e2e/games.spec.ts"
+    ],
+    "web/games/lastcloud.js": [
+      "e2e/games.spec.ts"
+    ],
+    "web/lib/sky.js": [
+      "e2e/home.spec.ts",
+      "e2e/games.spec.ts"
+    ],
+    "web/lib/avatar.js": [
+      "e2e/home.spec.ts",
+      "e2e/games.spec.ts"
+    ],
+    "web/lib/avatars.js": [
+      "e2e/home.spec.ts",
+      "e2e/games.spec.ts"
+    ],
+    "web/lib/seat.js": [
+      "e2e/home.spec.ts",
+      "e2e/games.spec.ts"
+    ],
+    "tsconfig.web.json": [
+      "e2e/home.spec.ts",
+      "e2e/games.spec.ts"
+    ],
+    "Makefile": [
+      "e2e/home.spec.ts",
+      "e2e/games.spec.ts"
+    ],
+    "e2e/global-setup.ts": [
+      "e2e/games.spec.ts"
     ]
   }
 }
