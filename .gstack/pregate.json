@@ -20,7 +20,8 @@
       "test/room/beat.test.ts",
       "e2e/sync.spec.ts",
       "e2e/recovery.spec.ts",
-      "e2e/call.spec.ts"
+      "e2e/call.spec.ts",
+      "test/ops/spikelog.test.ts"
     ],
     "spike/call.js": [
       "e2e/call.spec.ts",
@@ -61,6 +62,12 @@
     ],
     "ops/keep-awake.sh": [
       "test/ops/keep-awake.test.ts"
+    ],
+    "server/spikelog.ts": [
+      "test/ops/spikelog.test.ts"
+    ],
+    "package.json": [
+      "test/ops/spikelog.test.ts"
     ]
   }
 }

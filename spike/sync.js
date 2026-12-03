@@ -322,6 +322,10 @@ setInterval(() => {
   const msg = { type: "report", positionS: film.currentTime, bufferedAheadS: bufferedAhead() };
   if (lastSeekLatencyMs !== undefined) msg.seekLatencyMs = lastSeekLatencyMs;
   send(msg);
+  // Wave 0 quality sample: Safari plays HLS natively, so the rendition is only
+  // visible as the picture height (main = source height, fallback = 720p).
+  // `npm run spikelog` turns these into "% of time on main".
+  log("film", "quality", { filmId: currentFilm, videoHeight: film.videoHeight, videoWidth: film.videoWidth, positionS: Math.round(film.currentTime) });
   const expected = room.anchor.positionS + Math.max(0, serverNow() - room.anchor.atServerTime) / 1000;
   $("sync").textContent = `Position ${film.currentTime.toFixed(2)} s · expected ${expected.toFixed(2)} s · drift ${Math.round((film.currentTime - expected) * 1000)} ms · buffer ${bufferedAhead().toFixed(1)} s · clock offset ${Math.round(offsetMs)} ms`;
 }, 5000);
