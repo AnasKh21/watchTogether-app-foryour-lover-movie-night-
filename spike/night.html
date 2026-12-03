@@ -21,6 +21,8 @@
   section[data-step].on { display: block; }
   .big { width: 100%; font: 400 1.5rem var(--display); padding: .9em; border-radius: 18px; }
   .primary { background: var(--tungsten); color: #2a1a07; border-color: var(--tungsten); }
+  #openDuel { display: block; box-sizing: border-box; text-align: center; text-decoration: none; margin: 8px 0; }
+  #openDuel[hidden] { display: none; }
   .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .row3 button { padding: .9em .2em; font-size: 1.05rem; }
   .poster { width: 100%; max-width: 15rem; aspect-ratio: 2 / 3; object-fit: cover; display: block; margin: 0 auto 10px; border-radius: 12px; background: var(--ink-2); }
@@ -111,6 +113,7 @@
     <h2 id="duelTitle">Duel</h2>
     <div class="score" id="score"></div>
     <p id="duelText" class="hint"></p>
+    <a id="openDuel" class="button big primary" href="/games" hidden>Open the duel</a>
     <div id="quickdraw" hidden>
       <button id="flash" type="button" data-phase="wait">Wait for it…</button>
     </div>
@@ -140,6 +143,7 @@
   </section>
   <section data-step="curtain" class="card">
     <p class="popcorn">🎬 Curtain up…</p>
+    <p id="curtainTitle" class="card-title"></p>
     <p class="hint">Taking you both to the screen.</p>
   </section>
   <section data-step="screening" class="card stack">
