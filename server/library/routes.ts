@@ -1,5 +1,5 @@
 // HTTP routes for the catalogue and the prepared films. Mounted by
-// server/index.ts for authenticated people only (accessFor() = "person").
+// server/index.ts for authenticated people only (server/routes.ts: "person").
 //
 //   GET  /api/films                       catalogue (Jellyfin + film store)
 //   GET  /api/films/<id>/poster           poster, proxied (the token stays here)
