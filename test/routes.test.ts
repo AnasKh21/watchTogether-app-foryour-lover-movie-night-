@@ -63,7 +63,7 @@ describe("findRoute (dispatch)", () => {
   });
 
   it("never answers a person route without a cookie", () => {
-    for (const p of ["/", "/settings", "/api/me", "/lib/socket.js", "/media/a.mp4", "/setup"]) {
+    for (const p of ["/", "/games", "/web/home.js", "/bench", "/settings", "/api/me", "/lib/socket.js", "/media/a.mp4", "/setup"]) {
       expect(handler("GET", p, false), p).toBeNull();
     }
   });
@@ -84,9 +84,16 @@ describe("findRoute (dispatch)", () => {
     expect(handler("POST", "/api/push/subscribe", true)).toBe("notify");
   });
 
-  it("serves web/lib and the bench files", () => {
+  it("serves Home at /, the games, web/ and the bench files (the bench index moved to /bench)", () => {
     expect(handler("GET", "/lib/clock.js", true)).toBe("webLib");
-    expect(handler("GET", "/", true)).toBe("bench");
+    expect(handler("GET", "/", true)).toBe("home");
+    expect(handler("HEAD", "/", true)).toBe("home");
+    expect(handler("POST", "/", true)).toBeNull();
+    expect(handler("GET", "/games", true)).toBe("games");
+    expect(handler("GET", "/web/tokens.css", true)).toBe("web");
+    expect(handler("GET", "/web/fonts/unbounded-latin.woff2", true)).toBe("web");
+    expect(handler("GET", "/bench", true)).toBe("bench");
+    expect(handler("GET", "/night.html", true)).toBe("bench");
     expect(handler("GET", "/sync.html", true)).toBe("bench");
     expect(handler("GET", "/ws", true)).toBe("websocket");
     expect(handler("HEAD", "/ws", true)).toBe("bench");

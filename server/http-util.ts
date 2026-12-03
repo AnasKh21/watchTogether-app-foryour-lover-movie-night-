@@ -17,6 +17,8 @@ const TYPES: Record<string, string> = {
   ".ts": "video/mp2t",
   ".m4s": "video/iso.segment",
   ".vtt": "text/vtt; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".txt": "text/plain; charset=utf-8",
 };
 
 /** Resolve a URL path inside `base`, refusing anything that escapes it. */

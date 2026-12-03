@@ -2,7 +2,17 @@
 // red flag 8: no hand-synced lists).
 
 import type { NightClientMessage, NightServerMessage } from "./night-protocol.js";
+import type { GamesClientMessage, GamesServerMessage, GamesTestMessage } from "./games-protocol.js";
 export type * from "./night-protocol.js";
+export type * from "./games-protocol.js";
+
+/** Who has the app open right now (any page): for "Jinane is here" on Home. */
+export interface PresencePerson {
+  id: string;
+  name: string;
+  role: "owner" | "partner";
+  here: boolean;
+}
 
 /** Room state (eng review R2): the film itself. Mics are a separate per-person layer. */
 export type RoomState = "idle" | "preparing" | "playing" | "hold" | "paused" | "ended";
@@ -70,7 +80,11 @@ export type ClientMessage =
   /** the page was hidden (app switch, locked screen): pause at once */
   | { type: "hidden" }
   | { type: "signal"; data: SignalData }
-  | NightClientMessage;
+  /** this socket wants "presence" messages (Home) */
+  | { type: "presence-watch" }
+  | NightClientMessage
+  | GamesClientMessage
+  | GamesTestMessage;
 
 export type ServerMessage =
   /** bootId changes on every server start: a page seeing a new one reloads (new code) */
@@ -82,7 +96,10 @@ export type ServerMessage =
   | { type: "play"; positionS: number; atServerTime: number }
   | { type: "seek"; toPositionS: number }
   | { type: "signal"; from: string; data: SignalData }
+  /** to sockets that sent presence-watch, on every change */
+  | { type: "presence"; people: PresencePerson[] }
   | NightServerMessage
+  | GamesServerMessage
   /** Short-lived relay pass for the camera call (eng review: relay-only ICE). */
   | {
       type: "turn";
