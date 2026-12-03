@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { solve } from "../server/games/twentyfour.js";
-import { names, openSeats } from "./seats.js";
+import { names, openSeats, testHook } from "./seats.js";
 
 // The games session is one per server: every test starts from the chooser
 // (leaving whatever an earlier test left behind) and leaves at the end.
@@ -36,30 +36,6 @@ async function start(game: "codebreaker" | "twentyfour" | "lastcloud", before?: 
     for (const p of [seats.me, seats.her]) await expect(p.locator('[data-screen="play"]')).toBeVisible({ timeout: 15_000 });
     return seats;
   };
-}
-
-/** A message on a second socket of this person, for the e2e-only hooks (OUR_CINEMA_E2E=1). */
-function testHook(p: Page, msg: unknown): Promise<{ opponentCode: number[] | null }> {
-  return p.evaluate(
-    (m) =>
-      new Promise((resolve, reject) => {
-        const ws = new WebSocket(`ws://${location.host}/ws`);
-        const t = setTimeout(() => reject(new Error("no test reply")), 10_000);
-        ws.onopen = () => ws.send(JSON.stringify(m));
-        ws.onmessage = (e) => {
-          const d = JSON.parse(String(e.data));
-          if (d.type === "games-test-reply") {
-            clearTimeout(t);
-            ws.close();
-            resolve(d);
-          } else if (d.type === "rejected") {
-            clearTimeout(t);
-            reject(new Error(d.detail));
-          }
-        };
-      }),
-    msg,
-  ) as Promise<{ opponentCode: number[] | null }>;
 }
 
 test("Last cloud: a whole game between the two seats, to a winner on both", async ({ browser }) => {

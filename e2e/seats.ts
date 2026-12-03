@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { STATE } from "./global-setup.js";
 
-export interface Seats { me: Page; her: Page; logs: () => { by?: string; check: string; event: string; data?: any }[] }
+export interface Seats { me: Page; her: Page; logs: () => { at?: number; by?: string; check: string; event: string; data?: any }[] }
 
 // Every browser window a test opens, so it is closed when the test ends.
 // Left open, earlier tests' pages kept acking, reloading and pausing later tests.
@@ -45,6 +45,30 @@ export function names(): { me: string; her: string } {
   const { dataDir } = JSON.parse(readFileSync(STATE, "utf8")) as { dataDir: string };
   const people = JSON.parse(readFileSync(path.join(dataDir, "identity.json"), "utf8")).people as { role: string; name: string }[];
   return { me: people.find((p) => p.role === "owner")?.name ?? "", her: people.find((p) => p.role === "partner")?.name ?? "" };
+}
+
+/** A message on a second socket of this person, for the e2e-only hooks (OUR_CINEMA_E2E=1). */
+export function testHook(p: Page, msg: unknown): Promise<{ opponentCode: number[] | null }> {
+  return p.evaluate(
+    (m) =>
+      new Promise((resolve, reject) => {
+        const ws = new WebSocket(`ws://${location.host}/ws`);
+        const t = setTimeout(() => reject(new Error("no test reply")), 10_000);
+        ws.onopen = () => ws.send(JSON.stringify(m));
+        ws.onmessage = (e) => {
+          const d = JSON.parse(String(e.data));
+          if (d.type === "games-test-reply") {
+            clearTimeout(t);
+            ws.close();
+            resolve(d);
+          } else if (d.type === "rejected") {
+            clearTimeout(t);
+            reject(new Error(d.detail));
+          }
+        };
+      }),
+    msg,
+  ) as Promise<{ opponentCode: number[] | null }>;
 }
 
 /**

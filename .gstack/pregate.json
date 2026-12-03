@@ -74,7 +74,8 @@
       "e2e/call.spec.ts",
       "e2e/home.spec.ts",
       "e2e/games.spec.ts",
-      "test/games/session.test.ts"
+      "test/games/session.test.ts",
+      "test/night/night.test.ts"
     ],
     "ops/run.sh": [
       "e2e/recovery.spec.ts"
@@ -117,7 +118,8 @@
     "server/night/night.ts": [
       "test/night/night.test.ts",
       "test/metrics/night-events.test.ts",
-      "e2e/night.spec.ts"
+      "e2e/night.spec.ts",
+      "test/games/session.test.ts"
     ],
     "server/routes.ts": [
       "test/routes.test.ts",
@@ -163,15 +165,20 @@
     ],
     "server/games/session.ts": [
       "test/games/session.test.ts",
-      "e2e/games.spec.ts"
+      "e2e/games.spec.ts",
+      "test/night/night.test.ts",
+      "e2e/night.spec.ts"
     ],
     "server/games/messages.ts": [
       "test/games/session.test.ts",
-      "e2e/games.spec.ts"
+      "e2e/games.spec.ts",
+      "e2e/night.spec.ts"
     ],
     "shared/games-protocol.ts": [
       "test/games/session.test.ts",
-      "e2e/games.spec.ts"
+      "e2e/games.spec.ts",
+      "test/night/night.test.ts",
+      "e2e/night.spec.ts"
     ],
     "shared/protocol.ts": [
       "test/games/session.test.ts",
@@ -195,13 +202,16 @@
     ],
     "web/games.html": [
       "e2e/games.spec.ts",
-      "e2e/home.spec.ts"
+      "e2e/home.spec.ts",
+      "e2e/night.spec.ts"
     ],
     "web/games.js": [
-      "e2e/games.spec.ts"
+      "e2e/games.spec.ts",
+      "e2e/night.spec.ts"
     ],
     "web/games.css": [
-      "e2e/games.spec.ts"
+      "e2e/games.spec.ts",
+      "e2e/night.spec.ts"
     ],
     "web/app.css": [
       "e2e/home.spec.ts",
@@ -225,7 +235,8 @@
       "e2e/games.spec.ts"
     ],
     "web/games/codebreaker.js": [
-      "e2e/games.spec.ts"
+      "e2e/games.spec.ts",
+      "e2e/night.spec.ts"
     ],
     "web/games/twentyfour.js": [
       "e2e/games.spec.ts"
@@ -258,7 +269,12 @@
       "e2e/games.spec.ts"
     ],
     "e2e/global-setup.ts": [
-      "e2e/games.spec.ts"
+      "e2e/games.spec.ts",
+      "e2e/night.spec.ts"
+    ],
+    "shared/night-protocol.ts": [
+      "test/night/night.test.ts",
+      "e2e/night.spec.ts"
     ]
   }
 }
