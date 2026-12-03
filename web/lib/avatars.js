@@ -1,6 +1,5 @@
 // @ts-check
-// The two characters, one parameter object each. When the owner sends photos
-// of himself and Jinane, only these values change: web/lib/avatar.js draws
+// The two characters, one parameter object each. web/lib/avatar.js draws
 // whatever is here. Keyed by role (the owner is Anas, the partner Jinane), so
 // the names still come from the server.
 
@@ -8,32 +7,31 @@
 
 /** @type {Record<"owner" | "partner", AvatarParams>} */
 export const AVATARS = {
-  // Anas: the sun. Short crop, short beard, navy crew neck on a warm amber disc.
+  // Placeholder characters (random looks) until the owner sends avatars made in
+  // an app. Each keeps its person's colour: the sun for Anas, the rose for Jinane.
   owner: {
-    skin: "#c68a5e",
-    skinShade: "#a2683f",
-    hair: { style: "crop", color: "#1d1512" },
-    eyes: { shape: "almond", color: "#24160f" },
-    brows: "straight",
-    lips: "#97584a",
-    beard: "short",
-    outfit: { color: "#0d2a48", collar: "crew" },
-    accessory: "none",
+    skin: "#8d5a3b",
+    skinShade: "#6f4329",
+    hair: { style: "curls", color: "#2b1d16" },
+    eyes: { shape: "round", color: "#1e130d" },
+    brows: "arched",
+    lips: "#7a4436",
+    beard: "stubble",
+    outfit: { color: "#2f6f6a", collar: "open" },
+    accessory: "glasses",
     accent: "#ffad3b",
     backdrop: "#ffe2b6",
   },
-  // Jinane: the morning rose. Long waves with a side part, gold earrings,
-  // a deep wine top on a rose disc.
   partner: {
-    skin: "#e2ae89",
-    skinShade: "#c08662",
-    hair: { style: "waves", color: "#3a2118" },
-    eyes: { shape: "almond", color: "#2a1912" },
-    brows: "soft",
-    lips: "#b94d62",
+    skin: "#f0c7a6",
+    skinShade: "#d39f7c",
+    hair: { style: "bun", color: "#9a4a26" },
+    eyes: { shape: "almond", color: "#3b5a36" },
+    brows: "arched",
+    lips: "#c4566a",
     beard: "none",
-    outfit: { color: "#6e1d38", collar: "v" },
-    accessory: "earrings",
+    outfit: { color: "#3b4fa0", collar: "crew" },
+    accessory: "none",
     accent: "#ff6f96",
     backdrop: "#ffd6e1",
   },
