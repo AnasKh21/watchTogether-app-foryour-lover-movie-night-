@@ -327,10 +327,11 @@ function publishPresence() {
 // The mind games (server/games/session.ts): one game at a time, sent per socket
 // of the games page, each person seeing only their own side.
 const gameConns = new Map<string, WebSocket>();
-/** "Game finished with winner X": the hook for letting the winner pick the film (not wired into the night yet). */
+/** "Game finished with winner X": in a film night's duel, the winner's nominee becomes tonight's film. */
 const onGameFinished = (e: GameFinished) => {
   const name = (id: string) => identity.people().find((p) => p.id === id)?.name ?? id;
-  console.log(`[games] ${e.game} #${e.match}: ${name(e.winner)} won`);
+  console.log(`[games] ${e.game} #${e.match}: ${name(e.winner)} won${e.forfeit ? " by forfeit" : ""}${e.duel ? " (tonight's duel)" : ""}`);
+  if (e.duel) night.mindFinished({ duel: e.duel, game: e.game, winner: e.winner, forfeit: e.forfeit });
 };
 const games = createGames({
   now: Date.now,
@@ -362,14 +363,21 @@ const room = createRoom({
   onEvent: metrics.write,
   people: twoPeople,
   send: (personId, msg) => {
-    // When the film's night is over, the evening flow goes back to idle.
-    if (msg.type === "snapshot" && msg.room.state === "ended") night.reset();
+    // When the film's night is over, the evening flow goes back to idle. Only
+    // from the screening: an ended room is re-sent to every new socket, and a
+    // new night (a duel on the games page) must not be thrown away by it.
+    if (msg.type === "snapshot" && msg.room.state === "ended" && night.state() === "screening") night.reset();
     sendTo(personId, msg);
   },
 });
 
-// The evening: Let's watch → lobby → Film Match → duel → ticket → curtain → room.
+// The evening: Let's watch → lobby → Film Match → duel (a mind game) → ticket → curtain → room.
 const night = createNight({
+  mindDuel: {
+    start: (d) => games.startDuel(d),
+    cancel: (id) => games.endDuel(id),
+    anyoneHere: () => games.anyoneHere(),
+  },
   now: Date.now,
   random: Math.random,
   people: twoPeople,
@@ -432,6 +440,7 @@ wss.on("connection", (ws, req) => {
       if ("test" in gamesMsg) {
         const t = gamesMsg.test;
         if (t.action === "seed") games.testSeed(t.seed);
+        if (t.action === "duel-game") night.testNextMindGame(t.game);
         return reply({ type: "games-test-reply", action: t.action, opponentCode: t.action === "peek" ? games.testPeek(me.id) : null });
       }
       const rejected = games.handle(me.id, connId, gamesMsg.msg);

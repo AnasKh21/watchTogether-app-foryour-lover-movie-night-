@@ -190,7 +190,7 @@ describe("turn order and moves", () => {
     move(ME, { kind: "take", row: 3, count: 7 });
     const s = last(HER).session!;
     expect(s).toMatchObject({ phase: "over", winner: HER, tally: { [ME]: 0, [HER]: 1 } });
-    expect(finished).toEqual([{ game: "lastcloud", winner: HER, loser: ME, match: 1, at: now }]);
+    expect(finished).toEqual([{ game: "lastcloud", winner: HER, loser: ME, match: 1, at: now, duel: null, forfeit: false }]);
     expectReject(move(HER, { kind: "take", row: 0, count: 1 }), "WRONG_PHASE");
   });
 
@@ -267,6 +267,176 @@ describe("leaving, rematch", () => {
     const s = last(ME).session!;
     expect(s).toMatchObject({ phase: "playing", match: 2, tally: { [HER]: 1, [ME]: 0 }, board: { turn: ME, first: ME } });
     expectReject(rematch(ME), "WRONG_PHASE");
+  });
+});
+
+describe("duel mode: tonight's film at stake", () => {
+  const FILMS = {
+    [ME]: { id: "f1", name: "Heat", year: 1995, posterUrl: null },
+    [HER]: { id: "f2", name: "Amélie", year: 2001, posterUrl: "/p/f2" },
+  };
+  const duel = (game: "codebreaker" | "twentyfour" | "lastcloud" = "lastcloud", opener = ME) =>
+    games.startDuel({ id: "n1:duel1", game, opener, films: FILMS });
+
+  /** Both here, the duel started, both ready, countdown over. */
+  function duelPlaying(game: "codebreaker" | "twentyfour" | "lastcloud" = "lastcloud") {
+    join(ME);
+    join(HER);
+    duel(game);
+    expect(ready(ME)).toBeNull();
+    expect(ready(HER)).toBeNull();
+    afterCountdown();
+    expect(last(ME).session!.phase).toBe("playing");
+  }
+
+  /** ME is the opener, so HER moves first; ME takes the last cloud and loses. */
+  function herWinsLastCloud() {
+    move(HER, { kind: "take", row: 0, count: 1 });
+    move(ME, { kind: "take", row: 1, count: 3 });
+    move(HER, { kind: "take", row: 2, count: 5 });
+    move(ME, { kind: "take", row: 3, count: 7 });
+  }
+
+  it("the night starts it: nobody is ready yet, both films are shown to both", () => {
+    join(ME);
+    duel();
+    const s = last(ME).session!;
+    expect(s).toMatchObject({ game: "lastcloud", phase: "waiting", ready: [], openedBy: ME, duel: { films: FILMS, away: null, forfeit: false } });
+    join(HER);
+    expect(last(HER).session).toMatchObject({ phase: "ready", ready: [], duel: { films: FILMS } });
+    ready(HER);
+    expect(last(ME).session).toMatchObject({ phase: "ready", ready: [HER] });
+    ready(ME);
+    expect(last(ME).session).toMatchObject({ phase: "playing", startsAt: now + COUNTDOWN_MS, board: { turn: HER } });
+  });
+
+  it("replaces a game for fun that was on; a new game can't be opened over it", () => {
+    playing("codebreaker");
+    duel();
+    expect(last(HER).session).toMatchObject({ game: "lastcloud", phase: "ready", duel: { films: FILMS } });
+    expectReject(open(ME, "codebreaker"), "BUSY");
+    ready(ME);
+    ready(HER);
+    expectReject(open(HER, "twentyfour"), "BUSY");
+  });
+
+  it("the winner is reported with the duel id; no rematch, so the result can't be replayed", () => {
+    duelPlaying();
+    herWinsLastCloud();
+    expect(finished).toEqual([{ game: "lastcloud", winner: HER, loser: ME, match: 1, at: now, duel: "n1:duel1", forfeit: false }]);
+    expect(last(ME).session).toMatchObject({ phase: "over", winner: HER, duel: { films: FILMS, forfeit: false } });
+    expectReject(rematch(ME), "WRONG_PHASE");
+    expectReject(rematch(HER), "WRONG_PHASE");
+    expect(last(ME).session!.phase).toBe("over");
+    expect(finished).toHaveLength(1);
+  });
+
+  it("the loser can't make themselves the winner: moves after the end are refused", () => {
+    duelPlaying();
+    herWinsLastCloud();
+    expectReject(move(ME, { kind: "take", row: 0, count: 1 }), "WRONG_PHASE");
+    expect(finished.map((f) => f.winner)).toEqual([HER]);
+  });
+
+  it("leaving mid-game is refused: the duel waits for you instead", () => {
+    duelPlaying();
+    expectReject(leave(HER), "WRONG_PHASE");
+    expect(last(ME).session!.phase).toBe("playing");
+    expect(finished).toEqual([]);
+  });
+
+  it("away mid-game: back within 2 minutes, the game goes on", () => {
+    duelPlaying();
+    games.disconnect(HER, conn(HER));
+    expect(last(ME).session!.duel!.away).toEqual({ who: HER, forfeitAt: now + AWAY_LIMIT_MS });
+    now += AWAY_LIMIT_MS - 1;
+    games.tick();
+    join(HER);
+    expect(last(ME).session).toMatchObject({ phase: "playing", duel: { away: null } });
+    now += AWAY_LIMIT_MS;
+    games.tick();
+    expect(last(ME).session!.phase).toBe("playing");
+    expect(finished).toEqual([]);
+  });
+
+  it("away for 2 minutes mid-game while the other is here: the other wins by forfeit", () => {
+    duelPlaying();
+    games.disconnect(HER, conn(HER));
+    now += AWAY_LIMIT_MS;
+    games.tick();
+    expect(finished).toEqual([{ game: "lastcloud", winner: ME, loser: HER, match: 1, at: now, duel: "n1:duel1", forfeit: true }]);
+    expect(last(ME).session).toMatchObject({ phase: "left", leftBy: HER, winner: ME, duel: { forfeit: true } });
+    join(HER); // the one who left sees how it ended, not the chooser
+    expect(last(HER).session).toMatchObject({ phase: "left", leftBy: HER, winner: ME });
+    games.tick();
+    expect(finished).toHaveLength(1);
+  });
+
+  it("both away: nobody forfeits and the duel is kept", () => {
+    duelPlaying();
+    games.disconnect(HER, conn(HER));
+    games.disconnect(ME, conn(ME));
+    now += AWAY_LIMIT_MS * 5;
+    games.tick();
+    expect(finished).toEqual([]);
+    join(ME);
+    expect(last(ME).session).toMatchObject({ phase: "playing", duel: { away: { who: HER } } });
+  });
+
+  it("a ready mark is dropped when that person leaves the page", () => {
+    join(ME);
+    join(HER);
+    duel();
+    ready(ME);
+    games.disconnect(ME, conn(ME));
+    expect(last(HER).session).toMatchObject({ phase: "waiting", ready: [] });
+  });
+
+  it("after the result each dismisses it (back to the chooser); the other still sees it", () => {
+    duelPlaying();
+    herWinsLastCloud();
+    expect(leave(ME)).toBeNull();
+    expect(last(ME).session).toBeNull();
+    expect(last(HER).session).toMatchObject({ phase: "over", winner: HER });
+    expectReject(rematch(ME), "NOT_IN_GAME");
+    expect(open(ME, "codebreaker")).toBeNull(); // a game for fun afterwards
+    expect(last(HER).session).toMatchObject({ game: "codebreaker", duel: null });
+  });
+
+  it("the night calls off an undecided duel; a decided one stays to be seen", () => {
+    join(ME);
+    duel();
+    games.endDuel("other");
+    expect(last(ME).session).not.toBeNull();
+    games.endDuel("n1:duel1");
+    expect(last(ME).session).toBeNull();
+    duelPlaying();
+    herWinsLastCloud();
+    games.endDuel("n1:duel1");
+    expect(last(ME).session).toMatchObject({ phase: "over" });
+  });
+
+  it("a game for fun never reports a duel", () => {
+    playing("lastcloud");
+    herWinsLastCloud();
+    expect(finished[0]).toMatchObject({ duel: null, forfeit: false });
+  });
+
+  it("the seed hook applies to the duel's deal too", () => {
+    games.testSeed(42);
+    duelPlaying("twentyfour");
+    const a = (last(ME).session!.board as { numbers: number[] }).numbers;
+    games.endDuel("n1:duel1");
+    games.testSeed(42);
+    playing("twentyfour");
+    expect(a).toEqual((last(ME).session!.board as { numbers: number[] }).numbers);
+  });
+
+  it("the e2e hook message for the duel's game parses only in e2e mode", () => {
+    const m = JSON.stringify({ type: "games-test", action: "duel-game", game: "twentyfour" });
+    expect(parseGamesMessage(m)).toMatchObject({ ok: false, code: "UNKNOWN" });
+    expect(parseGamesMessage(m, true)).toEqual({ ok: true, test: { type: "games-test", action: "duel-game", game: "twentyfour" } });
+    expect(parseGamesMessage(JSON.stringify({ type: "games-test", action: "duel-game", game: "chess" }), true)).toMatchObject({ ok: false });
   });
 });
 

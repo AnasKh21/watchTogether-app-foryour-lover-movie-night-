@@ -7,6 +7,11 @@
 //   → over (winner) → games-rematch from both → playing again
 //   games-leave at any point: the other sees "<name> left the game"
 //
+// Duel mode: on a film night, when the two nominees differ, the night starts
+// the game itself (no games-open) with tonight's film at stake (session.duel).
+// Both tap "I'm ready"; there is no rematch and no leaving mid-game: a player
+// away for 2 minutes mid-game forfeits, and the winner's nominee is the film.
+//
 // The server sends each person their OWN games-state: the opponent's secret
 // code never leaves the server until the game is over.
 
@@ -50,7 +55,11 @@ export type GamesClientMessage =
   | { type: "games-rematch" };
 
 /** Only answered by a server started with OUR_CINEMA_E2E=1 (e2e tests); anything else rejects it. */
-export type GamesTestMessage = { type: "games-test"; action: "peek" } | { type: "games-test"; action: "seed"; seed: number };
+export type GamesTestMessage =
+  | { type: "games-test"; action: "peek" }
+  | { type: "games-test"; action: "seed"; seed: number }
+  /** the night's next mind duel is this game (instead of the rotation) */
+  | { type: "games-test"; action: "duel-game"; game: GameId };
 
 export interface GamesPerson {
   id: string;
@@ -112,6 +121,24 @@ export interface LastCloudView {
 
 export type GameBoardView = CodebreakerView | TwentyFourView | LastCloudView;
 
+/** A nominee in a duel: what the page needs to show it. */
+export interface DuelFilm {
+  id: string;
+  name: string;
+  year: number | null;
+  posterUrl: string | null;
+}
+
+/** Duel mode: tonight's film is at stake. */
+export interface GamesDuelView {
+  /** personId → the film they nominated; the winner's is tonight's film */
+  films: Record<string, DuelFilm>;
+  /** a player away from the page mid-game: they forfeit at forfeitAt (server time) unless back */
+  away: { who: string; forfeitAt: number } | null;
+  /** decided by a forfeit (phase "left"; the winner is the one who stayed) */
+  forfeit: boolean;
+}
+
 export interface GamesSessionView {
   game: GameId;
   phase: GamesPhase;
@@ -127,6 +154,8 @@ export interface GamesSessionView {
   tally: Record<string, number>;
   winner: string | null;
   board: GameBoardView | null;
+  /** a film-night duel (no rematch, no leaving mid-game), or null for a game for fun */
+  duel: GamesDuelView | null;
 }
 
 export interface GamesState {
@@ -139,4 +168,4 @@ export type GamesServerMessage =
   | { type: "games-state"; games: GamesState; serverTime: number }
   /** a message the server didn't take: the page shows `detail` quietly */
   | { type: "rejected"; for: string; code: GamesRejectCode; detail: string }
-  | { type: "games-test-reply"; action: "peek" | "seed"; opponentCode: number[] | null };
+  | { type: "games-test-reply"; action: GamesTestMessage["action"]; opponentCode: number[] | null };

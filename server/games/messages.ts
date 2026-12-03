@@ -63,6 +63,7 @@ export function parseGamesMessage(raw: string, testHooks = false): GamesParse | 
       if (!testHooks) break;
       if (v.action === "peek") return { ok: true, test: { type: "games-test", action: "peek" } };
       if (v.action === "seed" && int(v.seed, 0, 2 ** 31)) return { ok: true, test: { type: "games-test", action: "seed", seed: v.seed } };
+      if (v.action === "duel-game" && GAME_IDS.includes(v.game as GameId)) return { ok: true, test: { type: "games-test", action: "duel-game", game: v.game as GameId } };
       return bad("Unknown test action.");
   }
   return { ok: false, for: type, code: "UNKNOWN", detail: "The server doesn't know that message." };

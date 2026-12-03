@@ -2,16 +2,20 @@
 // (server/night/night.ts). These types are unioned into shared/protocol.ts.
 //
 //   idle → lobby (someone called) → choosing (Film Match deck) →
-//   nominating (0 or 2+ matches) → duel (different nominees) →
-//   ticket (prep) → curtain → screening (the room takes over)
+//   nominating (0 or 2+ matches) → duel (different nominees: a mind game on
+//   the games page, duel.mind) → ticket (prep) → curtain → screening (the
+//   room takes over)
 //
 // Practice duel: from idle or the lobby, with both on the night page, either
-// may start a duel with no films at stake (state "duel", practice: true). It
-// ends on a result shown for a few seconds, then the night goes back to where
-// it came from.
+// may start a duel with no films at stake (state "duel", practice: true): the
+// reflex games, Quickdraw and Tug, best of 3. It ends on a result shown for a
+// few seconds, then the night goes back to where it came from.
+
+import type { GameId } from "./games-protocol.js";
 
 export type NightState = "idle" | "lobby" | "choosing" | "nominating" | "duel" | "ticket" | "curtain" | "screening";
 export type SwipeVote = "no" | "yes" | "cuddle";
+/** the practice duel's reflex games */
 export type DuelGame = "quickdraw" | "tug";
 export type PrepState = "none" | "queued" | "preparing" | "ready" | "failed";
 
@@ -95,9 +99,20 @@ export interface DuelRoundView {
   answered: string[];
 }
 
+/** A film night's duel: a mind game played on the games page decides the film. */
+export interface MindDuelView {
+  game: GameId;
+  /** set once the game is decided (the server's games session reports it) */
+  winner: string | null;
+  /** the loser was away from the game for 2 minutes */
+  forfeit: boolean;
+}
+
 export interface DuelView {
-  /** personId → filmId */
+  /** personId → filmId (empty in a practice duel) */
   nominees: Record<string, string>;
+  /** a film night's mind duel; null in a practice duel (then rounds below) */
+  mind: MindDuelView | null;
   wins: Record<string, number>;
   round: DuelRoundView | null;
   /** a player left mid-round: the round is void and waits for them */

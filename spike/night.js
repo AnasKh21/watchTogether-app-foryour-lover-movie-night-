@@ -113,9 +113,21 @@ function onSnapshot(s) {
   // of the evening page: no Invite, no Play a game).
   if (s.state === "curtain") setTimeout(goToScreen, 1500);
   if (s.state === "screening" && prevState === "curtain") goToScreen();
+  // The mind duel is played on the games page: go there when it starts (not
+  // every time this page opens, so the evening stays reachable mid-duel).
+  if (s.state === "duel" && s.duel && s.duel.mind && !s.duel.mind.winner && prevState === "nominating") setTimeout(goToDuel, 2200);
   prevState = s.state;
 }
 let prevState = null;
+
+function goToDuel() {
+  if (leaving || !night || night.state !== "duel" || !night.duel || !night.duel.mind) return;
+  leaving = true;
+  log("to-duel", { game: night.duel.mind.game });
+  location.assign("/games");
+}
+
+const MIND_GAMES = { codebreaker: "Codebreaker", twentyfour: "Twenty-four", lastcloud: "Last cloud" };
 
 function goToScreen() {
   if (leaving) return;
@@ -194,12 +206,18 @@ function renderNominating(s) {
 }
 
 function renderTicket(s) {
+  if (s.state === "curtain" && s.ticket) {
+    const f = s.ticket.film;
+    $("curtainTitle").textContent = f ? `${f.name}${f.year ? ` (${f.year})` : ""}` : "";
+  }
   if (s.state !== "ticket" || !s.ticket) return;
   const c = s.choice;
   let line = "";
   if (c.how === "duel") {
     const pop = c.popcorn === me ? "you make" : `${nameOf(c.popcorn)} makes`;
-    line = `${c.winner === me ? "You pick" : `${nameOf(c.winner)} picks`} the film! ${pop[0].toUpperCase() + pop.slice(1)} the popcorn 🍿`;
+    const mind = s.duel && s.duel.mind;
+    const how = !mind ? "" : mind.forfeit ? `${nameOf(c.popcorn)} left the game. ` : `${c.winner === me ? "You" : nameOf(c.winner)} won ${MIND_GAMES[mind.game] || "the duel"}. `;
+    line = `${how}${c.winner === me ? "You pick" : `${nameOf(c.winner)} picks`} the film! ${pop[0].toUpperCase() + pop.slice(1)} the popcorn 🍿`;
   } else if (c.how === "match") line = "It's a match 💞";
   else line = "You both picked it 💞";
   $("choiceLine").textContent = line;
@@ -226,6 +244,20 @@ function renderDuel(s) {
   if (s.state !== "duel" || !s.duel) { renderPracticeOver(null); return; }
   const d = s.duel;
   const other = partner();
+  $("openDuel").hidden = !d.mind;
+  if (d.mind) {
+    // A film night's duel: a mind game on the games page decides the film.
+    const game = MIND_GAMES[d.mind.game] || "A mind game";
+    renderPracticeOver(null);
+    $("quickdraw").hidden = true;
+    $("tug").hidden = true;
+    $("lastRound").textContent = "";
+    $("duelTitle").textContent = `Mind duel: ${game} decides tonight's film`;
+    $("score").textContent = `Your film: ${filmName(d.nominees[me])} · ${other ? `${other.name}'s: ${filmName(d.nominees[other.id])}` : ""}`;
+    $("duelText").textContent = `Play it on both phones. Whoever wins picks the film.`;
+    $("openDuel").textContent = `Open ${game}`;
+    return;
+  }
   $("score").textContent = `You ${d.wins[me] || 0} — ${d.wins[other && other.id] || 0} ${other ? other.name : ""}`;
   $("duelTitle").textContent = s.practice
     ? "Practice round 🎮"

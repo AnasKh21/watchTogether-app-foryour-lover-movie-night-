@@ -11,23 +11,34 @@
 //     either taps Done (unswiped = no)
 //   result: 1 match → that film; 2+ → nominate among the matches; 0 → nominate
 //     from the deck; same nominee → that film, different → duel
-//   duel: first to 2 round wins; each round is quickdraw or tug at random;
-//     a tie / double false start replays the round (same game)
+//   duel ("the winner of the games chooses the film"): a mind game picked by
+//     the night (Codebreaker → Twenty-four → Last cloud, in turn across
+//     nights) is started on the games page in duel mode (deps.mindDuel); its
+//     winner, reported by the server's games session (never by a phone),
+//     makes their nominee tonight's film → ticket. One result per duel: a
+//     second report, a stale duel or a game for fun is ignored
 //   ticket: prepare the film, report progress; ready + both here → curtain
 //   curtain (5 s, committed: the phones move to the sync page) → startScreening
-//   leave by either at any point before screening → idle
+//   leave by either at any point before screening → idle (an undecided mind
+//     duel is called off on the games page too)
 //   practice duel: from idle or the lobby with both on the night page, either
-//     may play the duel with no films at stake; same rules, no ticket. The
-//     result shows for a few seconds (rematch possible), then the night goes
-//     back to where it came from; leave/stop does that at any time
+//     may play the reflex duel with no films at stake: first to 2 round wins;
+//     each round is quickdraw or tug at random; a tie / double false start
+//     replays the round (same game); no ticket. The result shows for a few
+//     seconds (rematch possible), then the night goes back to where it came
+//     from; leave/stop does that at any time
 //
 // Chosen here (documented and tested):
 //   - presence = at least one socket that sent night-join; the sync page's
-//     sockets don't count
-//   - a player who leaves mid-round voids the round unless their answer is
-//     already in (quickdraw) or tapping is over (tug); the duel pauses and the
-//     round is replayed when they return; still gone after 2 min → they
-//     forfeit the duel
+//     sockets don't count. During a mind duel the games page counts too (for
+//     the 30 min abandon rule only)
+//   - mind duel, someone leaves mid-game: the games session's rule (away
+//     2 min while the other is there → they forfeit), reported like a win
+//   - Last cloud's opener (the other moves first) is picked at random
+//   - practice: a player who leaves mid-round voids the round unless their
+//     answer is already in (quickdraw) or tapping is over (tug); the duel
+//     pauses and the round is replayed when they return; still gone after
+//     2 min → they forfeit the duel
 //   - quickdraw: a reaction under 100 ms, or one reported more than 1 s before
 //     the flash by the server clock, counts as a false start
 //   - tug: a count above 20 taps/s since the start (+4 taps slack) is junk and
@@ -52,6 +63,7 @@ import type {
   RoundReason,
   SwipeVote,
 } from "../../shared/night-protocol.js";
+import { GAME_IDS, type DuelFilm, type GameId } from "../../shared/games-protocol.js";
 import { emitMetric, type NightMetricsEvent, type OnMetricsEvent } from "../metrics/events.js";
 
 export const CALL_RENOTIFY_MS = 60_000;
@@ -86,6 +98,25 @@ export interface PrepStatus {
   progress: number | null;
 }
 
+/** A mind duel for the games page (server/games/session.ts startDuel). */
+export interface MindDuelStart {
+  /** echoed back with the result, so a stale or unrelated game can't decide this night */
+  id: string;
+  game: GameId;
+  /** Last cloud: the opener's partner moves first */
+  opener: string;
+  /** personId → their nominee */
+  films: Record<string, DuelFilm>;
+}
+
+/** The games session's verdict on a mind duel (GameFinished from server/games/session.ts). */
+export interface MindDuelResult {
+  duel: string | null;
+  game: GameId;
+  winner: string;
+  forfeit: boolean;
+}
+
 export interface NightDeps {
   now: () => number;
   /** [0, 1) like Math.random */
@@ -104,6 +135,12 @@ export interface NightDeps {
   newId?: () => string;
   /** metrics log (server/metrics): best-effort, never throws into the night */
   onEvent?: OnMetricsEvent;
+  /** the games page: start / call off a mind duel; is anyone playing there */
+  mindDuel?: {
+    start: (d: MindDuelStart) => void;
+    cancel: (id: string) => void;
+    anyoneHere?: () => boolean;
+  };
 }
 
 interface Draw {
@@ -133,6 +170,8 @@ interface Duel {
   no: number;
   seq: number;
   history: RoundOutcome[];
+  /** a film night's duel: a mind game on the games page (null in practice) */
+  mind: { id: string; game: GameId; winner: string | null; forfeit: boolean } | null;
 }
 
 /** A practice duel and where the night was when it started. */
@@ -174,6 +213,10 @@ export function createNight(deps: NightDeps) {
   let practice: Practice | null = null;
   /** round seqs never repeat (rematches, new nights): a late answer can't land in a new round */
   let roundSeq = 0;
+  /** mind duels started so far (the rotation of games across nights) */
+  let mindDuels = 0;
+  /** e2e test hook: the next mind duel's game */
+  let nextMindGame: GameId | null = null;
 
   const metric = (e: NightMetricsEvent) => emitMetric(deps.onEvent, { at: now(), nightId, ...e });
 
@@ -191,6 +234,7 @@ export function createNight(deps: NightDeps) {
     const r = duel.round;
     return {
       nominees: { ...duel.nominees },
+      mind: duel.mind && { game: duel.mind.game, winner: duel.mind.winner, forfeit: duel.mind.forfeit },
       wins: { ...duel.wins },
       round: r && {
         seq: r.seq,
@@ -245,6 +289,14 @@ export function createNight(deps: NightDeps) {
 
   // ---------- idle / lobby ----------
   function reset() {
+    if (state === "duel" && duel?.mind && duel.mind.winner === null) {
+      const id = duel.mind.id;
+      try {
+        deps.mindDuel?.cancel(id); // the games page drops the undecided duel too
+      } catch {
+        // the night moves on regardless
+      }
+    }
     state = "idle";
     nightId = null;
     calledBy = null;
@@ -371,12 +423,55 @@ export function createNight(deps: NightDeps) {
     const nb = nominations.get(b);
     if (na && nb) {
       if (na === nb) choose({ filmId: na, how: "agreed", winner: null, popcorn: null });
-      else startDuel({ [a]: na, [b]: nb });
+      else startMindDuel({ [a]: na, [b]: nb });
     }
     publish();
   }
 
-  // ---------- duel ----------
+  // ---------- the film night's duel: a mind game ----------
+  function startMindDuel(nominees: Record<string, string>) {
+    const game = nextMindGame ?? GAME_IDS[mindDuels % GAME_IDS.length]!;
+    nextMindGame = null;
+    mindDuels++;
+    const id = `${nightId ?? "night"}:duel${mindDuels}`;
+    state = "duel";
+    duel = {
+      nominees,
+      wins: Object.fromEntries(ids().map((p) => [p, 0])),
+      round: null,
+      paused: null,
+      no: 1,
+      seq: 0,
+      history: [],
+      mind: { id, game, winner: null, forfeit: false },
+    };
+    const film = (filmId: string): DuelFilm => {
+      const f = deck?.find((x) => x.id === filmId);
+      return { id: filmId, name: f?.name ?? filmId, year: f?.year ?? null, posterUrl: f?.posterUrl ?? null };
+    };
+    const opener = ids()[deps.random() < 0.5 ? 0 : 1]!;
+    try {
+      deps.mindDuel?.start({ id, game, opener, films: Object.fromEntries(Object.entries(nominees).map(([p, f]) => [p, film(f)])) });
+    } catch {
+      // the night page still shows the duel; leaving it is always possible
+    }
+  }
+
+  /**
+   * The games session decided a mind duel. Only the current, undecided duel of
+   * this night counts; the winner's nominee becomes tonight's film.
+   */
+  function mindFinished(r: MindDuelResult) {
+    const m = duel?.mind;
+    if (state !== "duel" || !m || m.winner !== null || r.duel !== m.id || r.game !== m.game || !isPerson(r.winner)) return;
+    m.winner = r.winner;
+    m.forfeit = r.forfeit;
+    duel!.wins[r.winner] = 1;
+    winDuel(r.winner);
+    publish();
+  }
+
+  // ---------- practice duel: the reflex games ----------
   const pickGame = (): DuelGame => (deps.random() < 0.5 ? "quickdraw" : "tug");
 
   function startDuel(nominees: Record<string, string>) {
@@ -389,6 +484,7 @@ export function createNight(deps: NightDeps) {
       no: 1,
       seq: 0,
       history: [],
+      mind: null,
     };
     newRound(pickGame());
   }
@@ -679,6 +775,9 @@ export function createNight(deps: NightDeps) {
   function tick(): void {
     const t = now();
 
+    // Mid mind duel they are on the games page, not this one: that counts as here.
+    if (allGoneSince !== null && state === "duel" && duel?.mind && deps.mindDuel?.anyoneHere?.()) allGoneSince = t;
+
     if (state !== "idle" && state !== "screening" && allGoneSince !== null && t - allGoneSince >= ABANDON_AFTER_MS) {
       reset();
       return publish();
@@ -725,6 +824,11 @@ export function createNight(deps: NightDeps) {
     disconnect,
     tick,
     snapshot,
+    mindFinished,
+    /** e2e test hook (OUR_CINEMA_E2E=1 only): the next mind duel plays this game */
+    testNextMindGame(game: GameId) {
+      nextMindGame = game;
+    },
     /** the room's screening ended: back to idle */
     reset() {
       reset();

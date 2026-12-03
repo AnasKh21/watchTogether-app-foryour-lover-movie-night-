@@ -150,6 +150,8 @@ Duels for two adults, decided by thinking, never by reflexes or luck:
 - **Twenty-four:** both get the same four numbers; make 24 with + − × ÷ and brackets, each number once; first valid answer takes the round; best of 5; every deal is solvable.
 - **Last cloud:** rows of clouds; take any number from one row on your turn; whoever takes the last cloud loses. Pure strategy (misère Nim).
 
+**Duel mode (the film night):** when the two nominees differ, a mind game decides the film (Codebreaker, Twenty-four, Last cloud in turn across nights). The games page opens with what is at stake under the top bar: "Tonight's film", her film then his, each a white chip with the person's avatar beside the title and "or" between them. On the result the winner's chip lifts with a ring in their colour and the other fades and sinks like a drifting cloud; the result says "Anas picks tonight's film: Heat" and its one ink button is "Get your tickets". No rematch and no leaving mid-game: the way out is "Back to the evening", and the game waits 2 minutes for whoever stepped away.
+
 ## Do's and Don'ts
 
 - Do keep one ink button per screen and name its outcome.
@@ -174,4 +176,5 @@ Duels for two adults, decided by thinking, never by reflexes or luck:
 | 2026-12-03 | Unbounded + Familjen Grotesk, self-hosted | Wide, modern display with lift; body face kept |
 | 2026-12-03 | Mind games: Codebreaker, Twenty-four, Last cloud | Owner: brainteasers for intelligent adults, real games |
 | 2026-12-03 | Golden hour gets a lavender middle stop (#b3bedb) | Blue straight into peach went grey-brown in the middle of the phone |
+| 2026-12-03 | The film night's duel is a mind game; Quickdraw/Tug stay for practice | Owner: "the winner of the games chooses the film" |
 | 2026-12-03 | Avatars from parameters, motion only in answer to actions (ready lift and cloud burst, 3-2-1 face to face, clouds drifting off, tiles into 24, the code flipping) | Owner: avatars that can later match their photos; animations that answer what you do |
