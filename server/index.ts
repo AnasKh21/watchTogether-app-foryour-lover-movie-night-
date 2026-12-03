@@ -27,6 +27,8 @@ import { createRoom } from "./room/room.js";
 import { createScreens } from "./room/screens.js";
 import { createNight } from "./night/night.js";
 import { parseNightMessage } from "./night/messages.js";
+import { createGames, type GameFinished } from "./games/session.js";
+import { parseGamesMessage } from "./games/messages.js";
 import { turnCredentials } from "./rtc/turn.js";
 import { MAX_SIGNAL_MESSAGE_BYTES, parseSignalMessage, routeSignal } from "./rtc/signal.js";
 import { createLibrary } from "./library/library.js";
@@ -39,7 +41,10 @@ import { accessFor, findRoute, type HandlerName } from "./routes.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SPIKE_DIR = path.join(ROOT, "spike");
-const WEB_LIB_DIR = path.join(ROOT, "web", "lib");
+const WEB_DIR = path.join(ROOT, "web");
+const WEB_LIB_DIR = path.join(WEB_DIR, "lib");
+/** e2e only (e2e/global-setup.ts): answers "games-test" (peek the other code, seed a deal). Never set in production. */
+const E2E_HOOKS = process.env.OUR_CINEMA_E2E === "1";
 const DATA_DIR = path.resolve(process.env.DATA_DIR ?? path.join(ROOT, "data"));
 const MEDIA_DIR = path.resolve(process.env.MEDIA_DIR ?? path.join(ROOT, "media"));
 const LOG_FILE = path.join(DATA_DIR, "spike-log.jsonl");
@@ -146,10 +151,10 @@ function signedIn(c: Ctx): Person {
   return c.me;
 }
 
-/** Bench pages and scripts from spike/; "/" is the bench index. */
+/** Bench pages and scripts from spike/; "/bench" is the bench index. */
 const bench: Handler = ({ req, res, url }) => {
   const p = url.pathname;
-  const file = safeJoin(SPIKE_DIR, p === "/" ? "/index.html" : p);
+  const file = safeJoin(SPIKE_DIR, p === "/bench" ? "/index.html" : p);
   return file ? sendFile(req, res, file) : void res.writeHead(400).end();
 };
 
@@ -248,6 +253,12 @@ const handlers: Record<HandlerName, Handler> = {
   // The upgrade itself belongs to the WebSocket server (below); plain HTTP on
   // /ws gets the same answer as any missing bench file.
   websocket: bench,
+  home: ({ req, res }) => sendFile(req, res, path.join(WEB_DIR, "home.html")),
+  games: ({ req, res }) => sendFile(req, res, path.join(WEB_DIR, "games.html")),
+  web: ({ req, res, url }) => {
+    const file = safeJoin(WEB_DIR, url.pathname.slice("/web".length));
+    return file ? sendFile(req, res, file) : void res.writeHead(400).end();
+  },
   bench,
 };
 
@@ -300,6 +311,38 @@ const sendTo = (personId: string, msg: ServerMessage) => {
   for (const ws of sockets.get(personId) ?? []) if (ws.readyState === ws.OPEN) ws.send(data);
 };
 const twoPeople = () => identity.people().map((p) => ({ id: p.id, name: p.name }));
+
+// Presence for Home ("Jinane is here"): who has any page of the app open.
+// Only sockets that sent presence-watch get these messages.
+const presenceWatchers = new Set<WebSocket>();
+const presenceMessage = (): ServerMessage => ({
+  type: "presence",
+  people: identity.people().map((p) => ({ id: p.id, name: p.name, role: p.role, here: (sockets.get(p.id)?.size ?? 0) > 0 })),
+});
+function publishPresence() {
+  const data = JSON.stringify(presenceMessage());
+  for (const ws of presenceWatchers) if (ws.readyState === ws.OPEN) ws.send(data);
+}
+
+// The mind games (server/games/session.ts): one game at a time, sent per socket
+// of the games page, each person seeing only their own side.
+const gameConns = new Map<string, WebSocket>();
+/** "Game finished with winner X": the hook for letting the winner pick the film (not wired into the night yet). */
+const onGameFinished = (e: GameFinished) => {
+  const name = (id: string) => identity.people().find((p) => p.id === id)?.name ?? id;
+  console.log(`[games] ${e.game} #${e.match}: ${name(e.winner)} won`);
+};
+const games = createGames({
+  now: Date.now,
+  random: Math.random,
+  people: () => identity.people().map((p) => ({ id: p.id, name: p.name, role: p.role })),
+  send: (connId, msg) => {
+    const ws = gameConns.get(connId);
+    if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+  },
+  onFinished: onGameFinished,
+});
+setInterval(() => games.tick(), 1000).unref();
 
 // A restart from the app (owner) saves the film and its position; the new
 // server picks it up once, paused at the same spot.
@@ -355,6 +398,8 @@ wss.on("connection", (ws, req) => {
   const mine = sockets.get(me.id) ?? new Set<WebSocket>();
   sockets.set(me.id, mine);
   mine.add(ws);
+  gameConns.set(connId, ws);
+  if (mine.size === 1) publishPresence();
   screens.open(me.id, connId);
 
   const reply = (m: ServerMessage) => ws.send(JSON.stringify(m));
@@ -381,10 +426,27 @@ wss.on("connection", (ws, req) => {
     }
     const nightMsg = parseNightMessage(text);
     if (nightMsg) return night.handle(me.id, connId, nightMsg);
+    const gamesMsg = parseGamesMessage(text, E2E_HOOKS);
+    if (gamesMsg) {
+      if (!gamesMsg.ok) return reply({ type: "rejected", for: gamesMsg.for, code: gamesMsg.code, detail: gamesMsg.detail });
+      if ("test" in gamesMsg) {
+        const t = gamesMsg.test;
+        if (t.action === "seed") games.testSeed(t.seed);
+        return reply({ type: "games-test-reply", action: t.action, opponentCode: t.action === "peek" ? games.testPeek(me.id) : null });
+      }
+      const rejected = games.handle(me.id, connId, gamesMsg.msg);
+      if (rejected) reply({ type: "rejected", for: gamesMsg.msg.type, code: rejected.code, detail: rejected.detail });
+      return;
+    }
+
     const msg = parseClientMessage(text);
     if (!msg) return;
     if (msg.type === "ping") return reply({ type: "pong", clientSentAt: msg.clientSentAt, serverTime: Date.now() });
     if (msg.type === "turn-refresh") return sendTurn();
+    if (msg.type === "presence-watch") {
+      presenceWatchers.add(ws);
+      return reply(presenceMessage());
+    }
     if (msg.type === "log") {
       const parsed = parseClientLog(JSON.stringify(msg), Date.now());
       if (parsed.ok) await writeLog({ ...parsed.entry, by: me.name });
@@ -414,7 +476,11 @@ wss.on("connection", (ws, req) => {
     mine.delete(ws);
     if (screens.close(me.id, connId)) room.handle(me.id, { type: "hidden" });
     night.disconnect(me.id, connId);
+    games.disconnect(me.id, connId);
+    gameConns.delete(connId);
+    presenceWatchers.delete(ws);
     if (mine.size === 0) room.disconnect(me.id);
+    if (mine.size === 0) publishPresence();
   });
 });
 

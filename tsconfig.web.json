@@ -1,5 +1,5 @@
 {
-  // The browser side: web/lib is plain JS (no build step) checked with JSDoc
+  // The browser side: web/lib, the pages (web/*.js) and web/games are plain JS (no build step) checked with JSDoc
   // types imported from shared/. Part of `make check`.
   "compilerOptions": {
     "target": "ES2022",
@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["web/lib"]
+  "include": ["web/lib", "web/*.js", "web/games"]
 }

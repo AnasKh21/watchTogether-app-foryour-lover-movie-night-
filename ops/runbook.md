@@ -105,7 +105,11 @@ Access: **public** needs nothing (the ways in), **person** needs either ticket (
 | `/media/*` | GET, HEAD | person | mediaFile | A file from media/, with byte ranges |
 | `/vendor/hls.min.js` | GET, HEAD | person | hls | hls.js for browsers without native HLS |
 | `/lib/*` | GET, HEAD | person | webLib | Shared client modules from web/lib/ |
-| `/*` | GET, HEAD | person | bench | Bench pages and scripts from spike/ (/ is spike/index.html) |
+| `/` | GET, HEAD | person | home | Home: the sky, her presence, Let's watch, Play a mind game (web/home.html) |
+| `/games` | GET, HEAD | person | games | Mind games: Codebreaker, Twenty-four, Last cloud (web/games.html) |
+| `/web/*` | GET, HEAD | person | web | The app's pages, scripts, styles and fonts from web/ |
+| `/bench` | GET, HEAD | person | bench | The old bench index (spike/index.html), linked from Home as Test bench |
+| `/*` | GET, HEAD | person | bench | Bench pages and scripts from spike/ |
 
 ## Later
 

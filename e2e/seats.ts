@@ -40,6 +40,13 @@ export async function openSeats(browser: Browser, page: string): Promise<Seats> 
   return { me, her, logs };
 }
 
+/** The two people's names (from the e2e server's copy of identity.json). */
+export function names(): { me: string; her: string } {
+  const { dataDir } = JSON.parse(readFileSync(STATE, "utf8")) as { dataDir: string };
+  const people = JSON.parse(readFileSync(path.join(dataDir, "identity.json"), "utf8")).people as { role: string; name: string }[];
+  return { me: people.find((p) => p.role === "owner")?.name ?? "", her: people.find((p) => p.role === "partner")?.name ?? "" };
+}
+
 /**
  * A film served locally by the laptop (prepared in the library), so tests
  * don't depend on internet speed. Falls back to Apple's online sample only

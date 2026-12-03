@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Our Cinema">
+<meta name="theme-color" content="#4f9fe3">
+<title>Mind games</title>
+<link rel="icon" href="/icon.svg">
+<link rel="preload" href="/web/fonts/unbounded-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/web/app.css">
+<link rel="stylesheet" href="/web/games.css">
+</head>
+<body data-sky="day">
+  <main class="oc-page g">
+    <header class="g-top">
+      <a class="g-chip" href="/" id="homeLink">Home</a>
+      <p class="oc-presence" id="presence" role="status" aria-live="polite">
+        <span class="oc-dot is-away" id="presenceDot" data-role="partner"></span>
+        <span id="presenceText">Connecting</span>
+      </p>
+    </header>
+
+    <!-- choose a game -->
+    <section class="g-screen" data-screen="choose" hidden>
+      <h1 class="oc-title g-heading">Mind games</h1>
+      <p class="g-lede" id="chooseLede">Three duels decided by thinking, never by luck.</p>
+      <ul class="g-list" id="gameList"></ul>
+    </section>
+
+    <!-- the other one isn't on the page yet -->
+    <section class="g-screen g-center" data-screen="waiting" hidden>
+      <div class="g-seat-big" id="waitingSeat"></div>
+      <h1 class="oc-title" id="waitingTitle">Waiting</h1>
+      <p class="g-lede" id="waitingText"></p>
+      <div class="g-bottom">
+        <button class="oc-btn oc-btn-cloud oc-btn-block" type="button" data-leave>Choose another game</button>
+      </div>
+    </section>
+
+    <!-- both here: the ready step -->
+    <section class="g-screen" data-screen="ready" hidden>
+      <h1 class="oc-title g-heading" id="readyTitle"></h1>
+      <p class="g-lede" id="readyRule"></p>
+      <div class="g-seats" id="readySeats"></div>
+      <div class="g-bottom">
+        <button class="oc-btn oc-btn-ink oc-btn-block" type="button" id="readyBtn">I'm ready</button>
+        <button class="oc-btn oc-btn-cloud oc-btn-block" type="button" data-leave>Choose another game</button>
+      </div>
+    </section>
+
+    <!-- the game -->
+    <section class="g-screen" data-screen="play" hidden>
+      <div class="g-players" id="players"></div>
+      <div id="board"></div>
+      <button class="oc-textlink g-quit" type="button" data-leave>Leave the game</button>
+    </section>
+
+    <!-- the result -->
+    <section class="g-screen" data-screen="over" hidden>
+      <div class="g-panel g-result" id="result">
+        <div class="g-result-seat" id="winnerSeat"></div>
+        <h1 class="oc-title g-result-title" id="winnerTitle"></h1>
+        <p class="g-result-line" id="winnerLine" hidden></p>
+        <p class="g-panel-text" id="resultDetail"></p>
+        <p class="g-tally" id="tally"></p>
+      </div>
+      <p class="g-lede g-center-text" id="rematchNote" role="status"></p>
+      <div class="g-bottom">
+        <button class="oc-btn oc-btn-ink oc-btn-block" type="button" id="rematchBtn">Play again</button>
+        <button class="oc-btn oc-btn-cloud oc-btn-block" type="button" id="homeBtn">Back home</button>
+      </div>
+    </section>
+
+    <!-- the other one left -->
+    <section class="g-screen g-center" data-screen="left" hidden>
+      <div class="g-seat-big" id="leftSeat"></div>
+      <h1 class="oc-title" id="leftTitle"></h1>
+      <p class="g-lede">The game is over. Pick another when you're both here.</p>
+      <div class="g-bottom">
+        <button class="oc-btn oc-btn-ink oc-btn-block" type="button" data-leave>Back to the games</button>
+        <a class="oc-btn oc-btn-cloud oc-btn-block" href="/">Back home</a>
+      </div>
+    </section>
+  </main>
+
+  <div class="g-countdown" id="countdown" hidden aria-live="assertive">
+    <div class="g-face g-face-left" id="cdLeft"></div>
+    <p class="g-count" id="cdNumber">3</p>
+    <div class="g-face g-face-right" id="cdRight"></div>
+  </div>
+  <p class="g-note" id="note" role="status" aria-live="polite" hidden></p>
+  <script type="module" src="/web/games.js"></script>
+</body>
+</html>

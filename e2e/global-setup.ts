@@ -22,7 +22,7 @@ export default async function globalSetup() {
   // Through ops/run.sh, like `npm start`, so "Restart cinema" really restarts.
   const child = spawn("bash", [path.join(ROOT, "ops", "run.sh")], {
     cwd: ROOT,
-    env: { ...process.env, DATA_DIR: dataDir, PORT, PUBLIC_URL: "" },
+    env: { ...process.env, DATA_DIR: dataDir, PORT, PUBLIC_URL: "", OUR_CINEMA_E2E: "1" },
     stdio: "ignore",
     detached: true,
   });

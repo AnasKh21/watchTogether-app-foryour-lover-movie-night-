@@ -34,6 +34,9 @@ export type HandlerName =
   | "hls"
   | "webLib"
   | "websocket"
+  | "home"
+  | "games"
+  | "web"
   | "bench";
 
 export interface Route {
@@ -78,7 +81,11 @@ export const ROUTES: readonly Route[] = [
   { path: "/media/*", methods: READ, access: "person", handler: "mediaFile", what: "A file from media/, with byte ranges" },
   { path: "/vendor/hls.min.js", methods: READ, access: "person", handler: "hls", what: "hls.js for browsers without native HLS" },
   { path: "/lib/*", methods: READ, access: "person", handler: "webLib", what: "Shared client modules from web/lib/" },
-  { path: "/*", methods: READ, access: "person", handler: "bench", what: "Bench pages and scripts from spike/ (/ is spike/index.html)" },
+  { path: "/", methods: READ, access: "person", handler: "home", what: "Home: the sky, her presence, Let's watch, Play a mind game (web/home.html)" },
+  { path: "/games", methods: READ, access: "person", handler: "games", what: "Mind games: Codebreaker, Twenty-four, Last cloud (web/games.html)" },
+  { path: "/web/*", methods: READ, access: "person", handler: "web", what: "The app's pages, scripts, styles and fonts from web/" },
+  { path: "/bench", methods: READ, access: "person", handler: "bench", what: "The old bench index (spike/index.html), linked from Home as Test bench" },
+  { path: "/*", methods: READ, access: "person", handler: "bench", what: "Bench pages and scripts from spike/" },
 ];
 
 function compile(path: string): RegExp {

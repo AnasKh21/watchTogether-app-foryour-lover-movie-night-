@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Our Cinema">
+<meta name="theme-color" content="#4f9fe3">
+<title>Our Cinema</title>
+<link rel="icon" href="/icon.svg">
+<link rel="preload" href="/web/fonts/unbounded-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/web/app.css">
+<style>
+  .home { gap: 0; }
+  .home-top { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
+  .home-hero { margin-top: clamp(28px, 9vh, 88px); position: relative; }
+  .home-hero .oc-hero { display: grid; }
+  .home-hero .our { font-size: 0.5em; font-weight: 500; letter-spacing: -0.01em; margin-left: 0.08em; }
+  .home-hero .cinema { font-size: min(19.6vw, 7rem); line-height: 0.9; letter-spacing: -0.05em; margin-left: -0.045em; }
+  .home-date { margin: 14px 0 0; font-size: 1.0625rem; font-weight: 600; }
+  .home-partner {
+    flex: 1; display: grid; place-items: end end;
+    padding: 12px 4% 8px 0; min-height: 200px;
+  }
+  .home-partner .oc-seat { width: clamp(120px, 38vw, 176px); }
+  .home-partner .oc-seat .oc-avatar { width: 100%; height: auto; }
+  .home-partner .oc-seat-cloud { width: 190%; margin-top: -44%; }
+  .home-partner-name { display: none; }
+  .home-actions {
+    padding-top: 8px;
+    display: grid; gap: 14px; position: relative; z-index: 4;
+  }
+  .home-actions .oc-textlink { justify-self: center; margin-top: -2px; }
+
+  /* the one authored moment: the page arrives out of the sky */
+  @media (prefers-reduced-motion: no-preference) {
+    .home-hero .our, .home-hero .cinema, .home-date, .home-partner, .home-actions > * {
+      animation: home-rise 900ms var(--oc-ease-out) both;
+    }
+    .home-hero .cinema { animation-delay: 90ms; }
+    .home-date { animation-delay: 180ms; }
+    .home-partner { animation: home-float-in 1200ms var(--oc-ease-out) 260ms both; }
+    .home-actions > :nth-child(1) { animation-delay: 380ms; }
+    .home-actions > :nth-child(2) { animation-delay: 450ms; }
+    .home-actions > :nth-child(3) { animation-delay: 520ms; }
+    .home-partner.arrived .oc-seat { animation: home-land 1100ms var(--oc-ease-out); }
+  }
+  @keyframes home-rise { from { opacity: 0; transform: translateY(18px); } }
+  @keyframes home-float-in { from { opacity: 0; transform: translate(30px, 10px); } }
+  @keyframes home-land { 0% { transform: translateY(-46px); opacity: 0.2; } 70% { transform: translateY(3px); } 100% { transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .home-partner.arrived .oc-seat { animation: home-fade 600ms both; }
+    @keyframes home-fade { from { opacity: 0.3; } }
+  }
+</style>
+</head>
+<body data-sky="day">
+  <main class="oc-page home">
+    <header class="home-top">
+      <p class="oc-presence" id="presence" role="status" aria-live="polite">
+        <span class="oc-dot is-away" id="presenceDot" data-role="partner"></span>
+        <span id="presenceText">Looking for her</span>
+      </p>
+    </header>
+
+    <section class="home-hero">
+      <h1 class="oc-hero"><span class="our">Our</span><span class="cinema">Cinema</span></h1>
+      <p class="home-date" id="today"></p>
+    </section>
+
+    <div class="home-partner" id="partnerSeat" aria-hidden="true"></div>
+
+    <nav class="home-actions" aria-label="What to do">
+      <a class="oc-btn oc-btn-ink oc-btn-block" id="letsWatch" href="/night.html">Let's watch</a>
+      <a class="oc-btn oc-btn-cloud oc-btn-block" id="playGame" href="/games">Play a mind game</a>
+      <a class="oc-textlink" id="bench" href="/bench">Test bench</a>
+    </nav>
+  </main>
+  <script type="module" src="/web/home.js"></script>
+</body>
+</html>
