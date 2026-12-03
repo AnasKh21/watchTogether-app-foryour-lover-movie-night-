@@ -34,6 +34,7 @@ import { createLibrary } from "./library/library.js";
 import { createNotify } from "./notify/notify.js";
 import { bitrateCapBps } from "./prep/bitrate.js";
 import { parseClientMessage } from "./room/messages.js";
+import { createMetricsWriter } from "./metrics/writer.js";
 import { badTicketPage, ICON_SVG, manifest, settingsPage, setupPage, ticketPage, whoPage } from "./pages.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -275,9 +276,13 @@ const BOOT_ID = randomBytes(6).toString("hex");
 /** Exit code that ops/serve-in-tab.sh reads as "start me again with the latest code". */
 const RESTART_EXIT_CODE = 75;
 
+// Metrics log: data/metrics/<nightId>.jsonl (unattached.jsonl for the bench). Best-effort, never blocks.
+const metrics = createMetricsWriter({ dir: path.join(DATA_DIR, "metrics") });
+
 const room = createRoom({
   now: Date.now,
   restore: savedSession,
+  onEvent: metrics.write,
   people: twoPeople,
   send: (personId, msg) => {
     // When the film's night is over, the evening flow goes back to idle.
@@ -299,7 +304,8 @@ const night = createNight({
     return f ? { prepState: f.prepState, progress: library.runner.progress(filmId)?.percent ?? null } : null;
   },
   notify: (personId, n) => notify.notify(personId, n),
-  startScreening: (filmId) => room.handle(owner.id, { type: "start", filmId, positionS: 0 }),
+  startScreening: (filmId, nightId) => room.startScreening(filmId, nightId),
+  onEvent: metrics.write,
 });
 setInterval(() => night.tick(), 250).unref();
 let nextConnId = 0;
