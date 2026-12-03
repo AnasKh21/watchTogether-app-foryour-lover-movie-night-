@@ -22,6 +22,13 @@
       </p>
     </header>
 
+    <!-- a film night's duel: what is at stake (filled by games.js) -->
+    <section class="g-stake" id="stake" aria-labelledby="stakeLabel" hidden>
+      <p class="g-stake-label" id="stakeLabel">Tonight's film</p>
+      <div class="g-stake-films" id="stakeFilms"></div>
+      <p class="g-stake-note" id="stakeNote" role="status" aria-live="polite" hidden></p>
+    </section>
+
     <!-- choose a game -->
     <section class="g-screen" data-screen="choose" hidden>
       <h1 class="oc-title g-heading">Mind games</h1>
@@ -70,6 +77,7 @@
       <div class="g-bottom">
         <button class="oc-btn oc-btn-ink oc-btn-block" type="button" id="rematchBtn">Play again</button>
         <button class="oc-btn oc-btn-cloud oc-btn-block" type="button" id="homeBtn">Back home</button>
+        <button class="oc-btn oc-btn-ink oc-btn-block" type="button" data-tickets id="ticketsBtn" hidden>Get your tickets</button>
       </div>
     </section>
 
@@ -77,10 +85,11 @@
     <section class="g-screen g-center" data-screen="left" hidden>
       <div class="g-seat-big" id="leftSeat"></div>
       <h1 class="oc-title" id="leftTitle"></h1>
-      <p class="g-lede">The game is over. Pick another when you're both here.</p>
+      <p class="g-lede" id="leftText">The game is over. Pick another when you're both here.</p>
       <div class="g-bottom">
-        <button class="oc-btn oc-btn-ink oc-btn-block" type="button" data-leave>Back to the games</button>
-        <a class="oc-btn oc-btn-cloud oc-btn-block" href="/">Back home</a>
+        <button class="oc-btn oc-btn-ink oc-btn-block" type="button" data-leave id="leftBackBtn">Back to the games</button>
+        <a class="oc-btn oc-btn-cloud oc-btn-block" href="/" id="leftHomeLink">Back home</a>
+        <button class="oc-btn oc-btn-ink oc-btn-block" type="button" data-tickets hidden>Get your tickets</button>
       </div>
     </section>
   </main>

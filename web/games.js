@@ -2,6 +2,11 @@
 // Mind games: choose a game, wait for the other, both say ready, a 3-2-1,
 // play, see who won. The server decides everything (server/games/session.ts);
 // this page shows its games-state and sends what you did.
+//
+// Duel mode (session.duel, started by the film night when the nominees
+// differ): the two films at stake head the page, there is no rematch and no
+// leaving the game (the way out is back to the evening, and the game waits),
+// and the result says whose film it is, with "Get your tickets".
 
 import { mountSky, setSky } from "./lib/sky.js";
 import { createSocket } from "./lib/socket.js";
@@ -22,6 +27,7 @@ import { lastCloudStatus, renderLastCloud } from "./games/lastcloud.js";
 /** @typedef {import("../shared/games-protocol").GamesPerson} GamesPerson */
 /** @typedef {import("../shared/games-protocol").GameId} GameId */
 /** @typedef {import("../shared/games-protocol").GameBoardView} GameBoardView */
+/** @typedef {import("../shared/games-protocol").GamesDuelView} GamesDuelView */
 
 /** @param {string} id */
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -134,6 +140,7 @@ function render() {
   clearTimeout(timer);
   const { you, partner } = people();
   const sess = state.session;
+  renderDuelFrame(sess, you, partner);
 
   // presence line
   const dot = $("presenceDot");
@@ -179,6 +186,90 @@ function render() {
       }
     }
   }
+}
+
+// ---------- duel mode: tonight's film at stake ----------
+const EVENING = "/night.html";
+/** the session is a film-night duel that isn't decided yet: the game can't be left */
+const duelOn = (/** @type {GamesSessionView | null} */ sess) => !!sess?.duel && sess.phase !== "over" && sess.phase !== "left";
+/** @param {GamesDuelView} duel @param {string} id */
+const filmTitle = (duel, id) => duel.films[id]?.name ?? "their film";
+
+for (const b of document.querySelectorAll("[data-leave]")) /** @type {HTMLElement} */ (b).dataset.label = b.textContent ?? "";
+
+/**
+ * The stake header, the way back to the evening and the away note.
+ * @param {GamesSessionView | null} sess
+ * @param {GamesPerson} you
+ * @param {GamesPerson | null} partner
+ */
+function renderDuelFrame(sess, you, partner) {
+  const duel = sess?.duel ?? null;
+  const on = duelOn(sess);
+  document.body.toggleAttribute("data-duel", !!duel);
+  const home = /** @type {HTMLAnchorElement} */ ($("homeLink"));
+  home.href = duel ? EVENING : "/";
+  home.textContent = duel ? "Evening" : "Home";
+  for (const b of document.querySelectorAll("[data-leave]")) {
+    const el = /** @type {HTMLElement} */ (b);
+    el.textContent = on ? "Back to the evening" : (el.dataset.label ?? "");
+  }
+
+  const stake = $("stake");
+  stake.hidden = !duel || !partner;
+  if (!duel || !partner || !sess) return;
+  // her film first, then his: each title by its person's face
+  const order = [you, partner].sort((a, b) => (a.role === b.role ? 0 : a.role === "partner" ? -1 : 1));
+  const films = $("stakeFilms");
+  const key = order.map((p) => `${p.id}:${duel.films[p.id]?.id}`).join("|");
+  if (films.dataset.for !== key) {
+    films.replaceChildren();
+    order.forEach((p, i) => {
+      const f = duel.films[p.id];
+      if (i > 0) films.append(h("span", { class: "g-stake-or", text: "or" }));
+      films.append(
+        h(
+          "div",
+          { class: "g-stake-film", "data-person": p.id, "data-role": p.role },
+          createAvatar(avatarFor(p.role), { size: 44, label: p.id === you.id ? "Your pick" : `${p.name}'s pick` }),
+          h("span", { class: "g-stake-text" }, h("span", { class: "g-stake-title", text: f?.name ?? "" }), f?.year ? h("span", { class: "g-stake-year", text: String(f.year) }) : null),
+        ),
+      );
+    });
+    films.dataset.for = key;
+  }
+  stake.setAttribute("aria-label", `Tonight's film: ${order.map((p) => filmTitle(duel, p.id)).join(" or ")}`);
+  const decided = sess.phase === "over" || sess.phase === "left" ? sess.winner : null;
+  stake.toggleAttribute("data-decided", !!decided);
+  for (const el of films.querySelectorAll(".g-stake-film")) {
+    const id = /** @type {HTMLElement} */ (el).dataset.person;
+    el.classList.toggle("is-picked", !!decided && id === decided);
+    el.classList.toggle("is-out", !!decided && id !== decided);
+  }
+
+  // the other stepped away mid-game: the game waits for them, then it's a forfeit
+  const note = $("stakeNote");
+  const away = sess.phase === "playing" ? duel.away : null;
+  note.hidden = !away || away.who === you.id;
+  if (away && away.who !== you.id) {
+    const at = new Date(away.forfeitAt - offsetMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    note.textContent = `${partner.name} left the game. If they're not back by ${at}, you win and pick the film.`;
+  }
+}
+
+/** "Anas picks tonight's film: Heat" (real names on both phones). */
+function picksLine(/** @type {GamesSessionView} */ sess) {
+  const st = /** @type {GamesState} */ (state);
+  const w = st.people.find((p) => p.id === sess.winner);
+  return sess.duel && w ? `${w.name} picks tonight's film: ${filmTitle(sess.duel, w.id)}` : "";
+}
+
+for (const b of document.querySelectorAll("[data-tickets]")) {
+  b.addEventListener("click", (ev) => {
+    burst(/** @type {Element} */ (ev.currentTarget));
+    send({ type: "games-leave" }); // seen it: this result no longer greets you on the games page
+    setTimeout(() => location.assign(EVENING), 120);
+  });
 }
 
 // ---------- choose ----------
@@ -237,8 +328,9 @@ function renderWaiting(sess, partner) {
   }
   $("waitingTitle").textContent = `Waiting for ${partner.name}`;
   const game = GAMES[sess.game].name;
-  $("waitingText").textContent =
-    sess.openedBy === state?.you
+  $("waitingText").textContent = sess.duel
+    ? `${game} decides tonight's film. It starts when ${partner.name} opens it from the evening.`
+    : sess.openedBy === state?.you
       ? `You picked ${game}. ${partner.name} joins by opening Mind games on their phone.`
       : `${game} is picked. It starts when ${partner.name} is back on this page.`;
 }
@@ -250,7 +342,7 @@ function renderWaiting(sess, partner) {
  */
 function renderReady(sess, you, partner) {
   $("readyTitle").textContent = GAMES[sess.game].name;
-  $("readyRule").textContent = GAMES[sess.game].rule;
+  $("readyRule").textContent = sess.duel ? `${GAMES[sess.game].rule} The winner's film is tonight's film.` : GAMES[sess.game].rule;
   const seats = $("readySeats");
   if (seats.dataset.for !== `${you.id}:${partner.id}`) {
     seats.replaceChildren(
@@ -284,7 +376,13 @@ function renderLeft(sess, partner) {
     holder.replaceChildren(seat);
     holder.dataset.person = partner.id;
   }
-  $("leftTitle").textContent = `${sess.leftBy === partner.id ? partner.name : "Someone"} left the game`;
+  const you = state?.you;
+  $("leftTitle").textContent = sess.leftBy === you ? "You left the game" : `${sess.leftBy === partner.id ? partner.name : "Someone"} left the game`;
+  const duel = !!sess.duel;
+  $("leftText").textContent = duel ? picksLine(sess) : "The game is over. Pick another when you're both here.";
+  $("leftBackBtn").hidden = duel;
+  $("leftHomeLink").hidden = duel;
+  /** @type {HTMLElement} */ (document.querySelector('[data-screen="left"] [data-tickets]')).hidden = !duel;
 }
 
 $("readyBtn").addEventListener("click", (ev) => {
@@ -292,7 +390,13 @@ $("readyBtn").addEventListener("click", (ev) => {
   lift(document.querySelector(`#readySeats [data-person="${state?.you}"] .oc-seat`));
   send({ type: "games-ready" });
 });
-for (const b of document.querySelectorAll("[data-leave]")) b.addEventListener("click", () => send({ type: "games-leave" }));
+for (const b of document.querySelectorAll("[data-leave]")) {
+  b.addEventListener("click", () => {
+    // tonight's duel can't be left: going back to the evening, the game waits (2 minutes mid-game)
+    if (duelOn(state?.session ?? null)) location.assign(EVENING);
+    else send({ type: "games-leave" });
+  });
+}
 
 // ---------- playing ----------
 /**
@@ -393,8 +497,10 @@ function renderResult(sess, you, partner) {
   $("winnerSeat").replaceChildren(createSeat(winner, { size: 132, label: true }));
   const title = $("winnerTitle");
   title.replaceChildren(h("span", { class: `g-name g-name-${winner.role}`, text: winner.id === you.id ? "You" : winner.name }), document.createTextNode(winner.id === you.id ? " win" : " wins"));
-  // reserved for "Anas picks tonight's film" once the night uses the winner
-  $("winnerLine").hidden = true;
+  // a film-night duel: whose film it is
+  const line = picksLine(sess);
+  $("winnerLine").textContent = line;
+  $("winnerLine").hidden = !line;
 
   const b = sess.board;
   let detail = "";
@@ -409,6 +515,16 @@ function renderResult(sess, you, partner) {
   $("resultDetail").textContent = detail;
   const t = sess.tally;
   $("tally").textContent = sess.match > 1 ? `This sitting: ${you.name} ${t[you.id] ?? 0}, ${partner.name} ${t[partner.id] ?? 0}` : "";
+
+  // no rematch for tonight's duel: the film is chosen, the way on is the ticket
+  const duel = !!sess.duel;
+  $("rematchBtn").hidden = duel;
+  $("homeBtn").hidden = duel;
+  $("ticketsBtn").hidden = !duel;
+  if (duel) {
+    $("rematchNote").textContent = "";
+    return;
+  }
 
   const asked = sess.ready.includes(you.id);
   const theyAsked = sess.ready.includes(partner.id);

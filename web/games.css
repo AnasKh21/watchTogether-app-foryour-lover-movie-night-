@@ -218,6 +218,38 @@
 }
 @keyframes g-winner { 0% { transform: translateY(40px) scale(0.6); opacity: 0; } 60% { transform: translateY(-8px) scale(1.06); opacity: 1; } 100% { transform: none; } }
 
+/* ----- duel mode: tonight's film at stake (both films, each by its person's face) ----- */
+.g-stake { margin-top: 14px; position: relative; z-index: 4; }
+.g-stake-label { margin: 0 0 8px; font-weight: 700; font-size: var(--oc-size-label); }
+.g-stake-films { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; gap: 8px; }
+.g-stake-film {
+  display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 12px 8px 8px;
+  background: var(--oc-cloud); border-radius: var(--oc-radius-control); box-shadow: var(--oc-float);
+  transition: transform var(--oc-dur-sheet) var(--oc-ease-out), opacity var(--oc-dur-sheet) var(--oc-ease-out), box-shadow var(--oc-dur-sheet);
+}
+.g-stake-film .oc-avatar { flex: none; }
+.g-stake-text { display: grid; min-width: 0; }
+.g-stake-title {
+  font-weight: 700; font-size: 1rem; line-height: 1.2;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.g-stake-year { font-size: var(--oc-size-label); color: var(--oc-ink-soft); }
+.g-stake-or { align-self: center; font-family: var(--oc-font-display); font-weight: 600; font-size: 1.25rem; }
+/* decided: the winner's film rises in their colour, the other drifts off like a cloud */
+.g-stake-film.is-picked[data-role="owner"] { box-shadow: var(--oc-float-high), 0 0 0 3px var(--oc-you); }
+.g-stake-film.is-picked[data-role="partner"] { box-shadow: var(--oc-float-high), 0 0 0 3px var(--oc-her); }
+.g-stake-film.is-picked { transform: translateY(-4px); }
+.g-stake-film.is-out { opacity: 0.45; transform: translateY(6px) scale(0.96); box-shadow: none; }
+.g-stake-note {
+  margin: 10px 0 0; padding: 10px 14px; border-radius: var(--oc-radius-control);
+  background: var(--oc-cloud); font-weight: 600; font-size: 0.9375rem; line-height: 1.4;
+}
+[data-duel] .g-screen { padding-top: 12px; }
+[data-duel] .g-heading { margin-top: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .g-stake-film { transition: none; }
+}
+
 /* ----- the quiet message ----- */
 .g-note {
   position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60;
