@@ -4,6 +4,26 @@ import { names, openSeats, testHook } from "./seats.js";
 const step = (p: Page) =>
   p.evaluate(() => document.querySelector<HTMLElement>("section[data-step].on")?.dataset.step ?? "?").catch(() => "navigating");
 
+/** The night's state as the server has it, read on a short-lived socket of this seat (from any page). */
+const nightState = (p: Page) =>
+  p
+    .evaluate(
+      () =>
+        new Promise<string>((resolve, reject) => {
+          const ws = new WebSocket(`ws://${location.host}/ws`);
+          const t = setTimeout(() => reject(new Error("no night snapshot")), 10_000);
+          ws.onopen = () => ws.send(JSON.stringify({ type: "night-join" }));
+          ws.onmessage = (e) => {
+            const d = JSON.parse(String(e.data));
+            if (d.type !== "night") return;
+            clearTimeout(t);
+            ws.close();
+            resolve(d.night.state);
+          };
+        }),
+    )
+    .catch(() => "?");
+
 // First: the evening test below ends in a screening, which sends the night page to /sync.html.
 test("practice duel: Play a game → a round on both → Stop goes back to idle", async ({ browser }) => {
   const { me, her, logs } = await openSeats(browser, "/night.html");
@@ -195,7 +215,8 @@ test("a mind duel picks the film: different nominees → Codebreaker on both →
 
   await expect(me).toHaveURL(/sync\.html/, { timeout: 60_000 });
   await expect(her).toHaveURL(/sync\.html/, { timeout: 60_000 });
-  // my film, handed to the room after the curtain (an earlier test may have left another film playing)
+  // the curtain is down and the film handed to the room (an earlier test may have left another film playing)
+  await expect.poll(() => nightState(me), { timeout: 30_000 }).toBe("screening");
   for (const by of [who.me, who.her]) {
     await expect
       .poll(() => logs().some((e) => e.check === "film" && e.event === "loaded" && e.by === by && e.data?.filmId === mine.ready && (e.at ?? 0) >= curtainAt), {
@@ -211,6 +232,8 @@ test("a mind duel picks the film: different nominees → Codebreaker on both →
 
 test("the evening page and its Play a game button are reachable from the other pages", async ({ browser }) => {
   const { me } = await openSeats(browser, "/sync.html");
+  // a curtain still rising from an earlier test would rightly send the evening page on to the screen
+  await expect.poll(() => nightState(me), { timeout: 30_000 }).not.toBe("curtain");
   await me.click('a[href="/night.html"]');
   await expect(me).toHaveURL(/night\.html/);
   await expect(me.locator("[data-play]:visible").first()).toBeVisible();
